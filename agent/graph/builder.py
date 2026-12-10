@@ -1,13 +1,19 @@
 """Wires the nodes into the LangGraph workflow:
 
-START → router ─┬─ product_query → find_products → answer_products ─┐
-                └─ every other intent → reply (until its branch is built) ┴→ END
+START → router ─┬─ product_query → find_products → answer_products → END
+                ├─ place_order → extract_slots → validate_order ─┬─ ask_missing → END
+                │                                                 └─ show_summary → wait_for_reply (pause)
+                │      confirm_check ←────────────────────────────────────────────────┘
+                │        ├─ YES → place_now → END     ├─ NO → drop_order → END
+                │        ├─ CHANGE → extract_slots    └─ OTHER → router
+                └─ every other intent → reply → END (until its branch is built)
 """
 
 from langchain_core.language_models import BaseChatModel
 from langgraph.graph import END, START, StateGraph
 
 from agent.graph.state import ChatState
+from agent.nodes import order
 from agent.nodes.products import answer_products, find_products
 from agent.nodes.reply import reply
 from agent.router.embedding import EmbeddingMatcher
@@ -22,7 +28,26 @@ def build_graph(llm: BaseChatModel, matcher: EmbeddingMatcher, checkpointer=None
     graph.add_node("answer_products", lambda state: answer_products(state, llm))
     graph.add_edge("find_products", "answer_products")
     graph.add_edge("answer_products", END)
-    branches = {"product_query": "find_products"}
+
+    graph.add_node("extract_slots", lambda state: order.extract_slots(state, llm))
+    graph.add_node("validate_order", order.validate_order)
+    graph.add_node("ask_missing", lambda state: order.ask_missing(state, llm))
+    graph.add_node("show_summary", order.show_summary)
+    graph.add_node("wait_for_reply", order.wait_for_reply)
+    graph.add_node("confirm_check", lambda state: order.confirm_check(state, llm))
+    graph.add_node("place_now", order.place_now)
+    graph.add_node("drop_order", order.drop_order)
+    graph.add_edge("extract_slots", "validate_order")
+    graph.add_conditional_edges("validate_order", order.after_validate, ["ask_missing", "show_summary"])
+    graph.add_edge("show_summary", "wait_for_reply")
+    graph.add_edge("wait_for_reply", "confirm_check")
+    graph.add_conditional_edges(
+        "confirm_check", order.after_confirm, ["place_now", "extract_slots", "drop_order", "router"]
+    )
+    for end in ("ask_missing", "place_now", "drop_order"):
+        graph.add_edge(end, END)
+
+    branches = {"product_query": "find_products", "place_order": "extract_slots"}
 
     for intent in INTENTS:
         if intent not in branches:

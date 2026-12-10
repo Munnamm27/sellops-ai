@@ -41,5 +41,9 @@ def make_router(llm: BaseChatModel, matcher: EmbeddingMatcher):
 
 
 def decided(state: ChatState, intent, confidence, tier):
+    # an order is being taken: "Mirpur 10", "01711..." or "bkash e pay korbo" are its details.
+    # Not when the customer just answered the summary with something else: that gets a real answer.
+    if state.get("draft") and state.get("confirmation") != "OTHER" and intent in ("small_talk", "payment"):
+        intent, tier = "place_order", f"{tier}, order in progress"
     logger.info("route %s:%s → %s (%s)", state["page_id"], state["sender_id"], intent, tier)
-    return {"intent": intent, "confidence": confidence, "router_tier": tier}
+    return {"intent": intent, "confidence": confidence, "router_tier": tier, "confirmation": None}

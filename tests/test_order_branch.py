@@ -1,0 +1,138 @@
+"""The place_order branch end to end: the graph, the pause for confirmation, and the fake SellOps API."""
+
+import json
+
+import pytest
+from langchain_core.messages import AIMessage
+from langchain_core.runnables import RunnableLambda
+from langgraph.checkpoint.memory import InMemorySaver
+
+from agent.graph.builder import build_graph
+from agent.graph.turn import run_turn
+from agent.nodes import order as branch
+from agent.router.embedding import EmbeddingMatcher
+from shared.messages import InboundMessage
+from tests.conftest import NoMatchEmbeddings
+from tests.test_tools import PAGE, sellops  # noqa: F401  (fixture)
+
+DETAILS = "Rahim, 01711-111111, House 1 Road 2, Dhanmondi, Dhaka. bkash e pay korbo"
+FORMS = {
+    "ekta watch nibo": {"items": [{"product": "Smart Watch", "option": None, "quantity": 1}]},
+    DETAILS: {
+        "customer_name": "Rahim", "customer_phone": "01711-111111", "address": "House 1 Road 2",
+        "thana": "Dhanmondi", "district": "dhaka", "payment_mode": "pay_now",
+    },
+    "address ta House 9 Road 4 hobe": {"address": "House 9 Road 4"},
+    "phone 12345, district Gotham": {"customer_phone": "12345", "district": "Gotham"},
+}
+CONFIRMS = {"ha thik ache": "YES", "yes": "Yes.", "na thak": "NO",
+            "address ta House 9 Road 4 hobe": "CHANGE", "delivery kobe hobe?": "OTHER", "accha": "OTHER"}
+
+
+def scripted_llm(messages):
+    """Plays each of the LLM's jobs by looking at which prompt it was given."""
+    prompt, last = messages[0].content, messages[-1].content
+    if prompt.startswith("You fill in an order form"):
+        # wrapped in prose, as small local models do
+        return AIMessage("Here is the form: " + json.dumps(FORMS.get(last, {})))
+    if prompt.startswith("A shop customer was shown an order summary"):
+        return AIMessage(CONFIRMS[last])
+    if prompt.startswith("You are the assistant on an online shop's Facebook page, taking an order"):
+        return AIMessage("ASK: " + prompt.split("all in one message: ")[1])
+    if prompt.startswith("Classify"):
+        return AIMessage("small_talk")
+    return AIMessage("plain reply")
+
+
+@pytest.fixture
+def chat(sellops):
+    graph = build_graph(RunnableLambda(scripted_llm), EmbeddingMatcher(NoMatchEmbeddings(), 0.55, 0.05), InMemorySaver())
+
+    def say(text):
+        return run_turn(graph, InboundMessage(channel="playground", sender_id="cust", text=text, **PAGE))
+
+    say.graph = graph
+    say.state = lambda: graph.get_state({"configurable": {"thread_id": f"{PAGE['page_id']}:cust"}}).values
+    return say
+
+
+def orders_sent(sellops):
+    return sellops.calls.count(("POST", "/orders"))
+
+
+def test_an_order_is_collected_summarised_and_placed_only_after_yes(chat, sellops):
+    asked = chat("ekta watch nibo")
+    assert asked.startswith("ASK:") and "their name" in asked and "cash on delivery or pay now" in asked
+
+    # no keyword matches the details; an order in progress claims them
+    summary = chat(DETAILS)
+    assert "Smart Watch (Black) x 1 = ৳4,500" in summary
+    assert "Delivery (Dhaka): ৳60" in summary and "Total: ৳4,560" in summary
+    assert "Payment: Pay now online" in summary and "Rahim, 01711111111" in summary
+    assert chat.state()["router_tier"] == "rules, order in progress"  # "pay" alone would mean payment
+    assert orders_sent(sellops) == 0  # paused, waiting for the customer
+
+    placed = chat("ha thik ache")
+    assert "#2E5172B0" in placed and "https://pay.example.com/sellops/2e5172b0" in placed
+    assert orders_sent(sellops) == 1
+    assert chat.state()["draft"] is None and chat.state()["last_order"] == "#2E5172B0"
+
+    chat("yes")  # a second yes is just a message now: nothing is waiting for it
+    assert orders_sent(sellops) == 1
+
+
+def test_a_change_at_the_summary_updates_the_form_and_asks_again(chat, sellops):
+    chat("ekta watch nibo")
+    chat(DETAILS)
+    summary = chat("address ta House 9 Road 4 hobe")
+    assert "House 9 Road 4, Dhanmondi, Dhaka" in summary and orders_sent(sellops) == 0
+    assert "#2E5172B0" in chat("yes")
+
+
+def test_no_drops_the_order(chat, sellops):
+    chat("ekta watch nibo")
+    chat(DETAILS)
+    assert "cancelled" in chat("na thak")
+    assert chat.state()["draft"] is None and orders_sent(sellops) == 0
+
+
+def test_a_question_at_the_summary_is_answered_and_orders_nothing(chat, sellops):
+    chat("ekta watch nibo")
+    chat(DETAILS)
+    assert chat("delivery kobe hobe?") == "plain reply"
+    assert orders_sent(sellops) == 0 and chat.state()["draft"]["customer_name"] == "Rahim"
+    # the order is still there: the next unclear message brings the summary back
+    assert "Total: ৳4,560" in chat("accha")
+
+
+def test_bad_details_are_asked_for_again(chat, sellops):
+    chat("ekta watch nibo")
+    chat(DETAILS)
+    chat("na thak")
+    chat("ekta watch nibo")
+    asked = chat("phone 12345, district Gotham")
+    assert "Bangladeshi mobile number" in asked and "official name" in asked
+
+
+def test_a_failed_order_keeps_the_form(chat, sellops):
+    chat("ekta watch nibo")
+    chat(DETAILS)
+    sellops.fail[("POST", "/orders")] = [400]
+    assert "could not be placed" in chat("ha thik ache")
+    assert chat.state()["draft"]["customer_name"] == "Rahim"
+
+
+@pytest.mark.parametrize("raw, phone", [
+    ("01711111111", "01711111111"), ("+880 1711-111111", "01711111111"), ("8801711111111", "01711111111"),
+    ("01211111111", None), ("12345", None), (None, None),
+])
+def test_phone_numbers(raw, phone):
+    assert branch.normalise_phone(raw) == phone
+
+
+def test_form_merge_keeps_earlier_answers():
+    current = branch.Draft(customer_name="Rahim", district="Dhaka")
+    new = branch.parse_form('Sure! {"customer_name": null, "district": "Sylhet", "items": []} hope that helps')
+    assert branch.merge(current, new).model_dump(include={"customer_name", "district"}) == {
+        "customer_name": "Rahim", "district": "Sylhet"}
+    assert branch.merge(current, branch.parse_form("no json here")) == current

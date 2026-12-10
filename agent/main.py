@@ -6,12 +6,12 @@ from contextlib import asynccontextmanager
 from typing import Optional
 
 from fastapi import FastAPI, Header, HTTPException, Request
-from langchain_core.messages import HumanMessage
 
 from agent.config import settings
 from agent.embeddings import get_embedder
 from agent.graph.builder import build_graph
-from agent.graph.checkpointer import postgres_checkpointer, thread_id
+from agent.graph.checkpointer import postgres_checkpointer
+from agent.graph.turn import run_turn
 from agent.llm import get_llm
 from agent.router.embedding import EmbeddingMatcher
 from shared.messages import INTERNAL_TOKEN_HEADER, AgentReply, InboundMessage
@@ -46,13 +46,4 @@ def invoke(
 ):
     if not token or not hmac.compare_digest(token, settings.internal_token):
         raise HTTPException(status_code=401, detail="Unknown caller")
-    result = request.app.state.graph.invoke(
-        {
-            "messages": [HumanMessage(content=message.text or "(sent a photo)")],
-            "page_id": message.page_id,
-            "sender_id": message.sender_id,
-            "image_url": message.image_url,
-        },
-        {"configurable": {"thread_id": thread_id(message.page_id, message.sender_id)}},
-    )
-    return AgentReply(replies=[result["messages"][-1].text])
+    return AgentReply(replies=[run_turn(request.app.state.graph, message)])

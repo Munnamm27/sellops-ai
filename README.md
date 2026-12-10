@@ -25,12 +25,14 @@ Bot playground ─────┘   :8001             :8002
 - `agent/llm.py`: the only place a chat model is created. OpenAI by default; set `LLM_BASE_URL` to use a local quantized model on any OpenAI-compatible server (Ollama, llama.cpp, vLLM).
 - `agent/nodes/`: one file per graph branch.
   - `products.py`: the `product_query` branch, `find_products → answer_products`. It searches by photo, by name, then by description; replies only from what the shop has.
+  - `order.py`: the `place_order` branch. `extract_slots` (LLM fills the form) → `validate_order` (products, stock, phone and district checked against the shop) → `ask_missing`, or `show_summary` (built in code, exact totals) → `wait_for_reply`, a LangGraph **interrupt**: the thread pauses in Postgres until the next message → `confirm_check` (LLM reads yes / change / no / other) → `place_now` (creates the order, plus the payment link for Pay Now).
   - `reply.py`: a plain LLM reply for the intents whose branch isn't built yet.
+- `agent/graph/turn.py`: one message, one turn. A thread paused at the summary is resumed with the message; any other starts at the router.
 - `agent/router/`: the intent router, the first node for every message. Tiers in order, cheapest first:
   - `rules.py`: Bangla, Banglish and English keywords; used only when exactly one intent matches. A photo is always `product_query`.
   - `embedding.py`: compares the message's meaning with `examples.py`; used when the best intent is close enough and clearly ahead.
   - `classifier.py`: one LLM call, only when both are unsure.
-  - `node.py`: runs the tiers and records `intent`, `confidence` and `router_tier` in the state. If every tier fails, the message goes to `small_talk`.
+  - `node.py`: runs the tiers and records `intent`, `confidence` and `router_tier` in the state. If every tier fails, the message goes to `small_talk`. While an order is being taken, small talk and payment talk go to the order ("Mirpur 10", "bkash e pay korbo").
 - `agent/embeddings.py`: the embedding model for the router. OpenAI `text-embedding-3-small` by default, or a local one through `EMBEDDING_BASE_URL`.
 - `agent/tools/`: the functions the agent uses to act, each a LangChain tool calling the SellOps API as the page's bot user. `page_id` and the photo URL come from the state, never from the LLM.
   - `api.py`: gets and caches the bot token, retries once (reads always; writes only when the request never left), and turns API errors into messages the LLM can act on.
