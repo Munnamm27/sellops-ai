@@ -1,0 +1,93 @@
+"""Product tools: what the shop sells, by name, by description or by the customer's photo."""
+
+from typing import Annotated, List, Optional
+from urllib.parse import urlparse
+
+import httpx
+from langchain_core.tools import ToolException, tool
+from langgraph.prebuilt import InjectedState
+
+from agent.config import settings
+from agent.tools.api import api
+
+MAX_PHOTO_BYTES = 5 * 1024 * 1024
+# redirects are followed by hand, so every hop is checked against IMAGE_HOSTS
+photos = httpx.Client(timeout=15, follow_redirects=False)
+
+
+def brief(product: dict, similarity: Optional[float] = None) -> dict:
+    """What a customer may know about a product. Never cost prices or exact stock."""
+    out = {
+        "product": product["name"],
+        "description": product["description"],
+        "options": [
+            {
+                "variant_uuid": v["uuid"],
+                "name": v["name"],
+                "price": v["final_price"],
+                "regular_price": v["price"] if v["final_price"] != v["price"] else None,
+                "in_stock": v["stock_quantity"] - v["reserved_quantity"] > 0,
+            }
+            for v in product["variants"]
+        ],
+    }
+    if similarity is not None:
+        out["similarity"] = similarity
+    return out
+
+
+@tool
+def search_products(query: str, page_id: Annotated[str, InjectedState("page_id")]) -> List[dict]:
+    """Find products on sale whose name contains the query, e.g. "watch" or "Anker".
+    Use short English product words."""
+    found = api.request(page_id, "GET", "/products", params={"search": query, "limit": 10})["items"]
+    return [brief(p) for p in found if p["is_active"]]
+
+
+@tool
+def find_products_by_description(
+    description: str, page_id: Annotated[str, InjectedState("page_id")]
+) -> List[dict]:
+    """Find products whose photo matches a description in English, e.g. "black wireless earbuds".
+    Similarity is low on this scale: the right product usually scores 0.2 to 0.3."""
+    found = api.request(page_id, "GET", "/products/search/text", params={"q": description})
+    return [brief(m["product"], m["similarity"]) for m in found]
+
+
+@tool
+def find_products_by_photo(
+    page_id: Annotated[str, InjectedState("page_id")],
+    image_url: Annotated[Optional[str], InjectedState("image_url")],
+) -> List[dict]:
+    """Find products that look like the photo the customer just sent.
+    The same product scores about 0.9; other products about 0.7 or less."""
+    if not image_url:
+        raise ToolException("The customer has not sent a photo.")
+    files = {"file": ("photo.jpg", download_photo(image_url))}
+    found = api.request(page_id, "POST", "/products/search/image", files=files)
+    return [brief(m["product"], m["similarity"]) for m in found]
+
+
+def download_photo(url: str) -> bytes:
+    """Only from Messenger's own image hosts, following at most 3 redirects, each checked."""
+    for _ in range(4):
+        host = urlparse(url).hostname or ""
+        if urlparse(url).scheme != "https" or not any(
+            host == allowed or host.endswith("." + allowed) for allowed in settings.image_hosts
+        ):
+            raise ToolException("That photo link is not from Messenger.")
+        try:
+            with photos.stream("GET", url) as response:
+                if response.is_redirect:
+                    url = str(response.next_request.url)
+                    continue
+                response.raise_for_status()
+                data = bytearray()
+                for chunk in response.iter_bytes():
+                    data += chunk
+                    if len(data) > MAX_PHOTO_BYTES:
+                        raise ToolException("The photo is too large.")
+                return bytes(data)
+        except httpx.HTTPError:
+            raise ToolException("Could not download the photo.")
+    raise ToolException("Could not download the photo.")

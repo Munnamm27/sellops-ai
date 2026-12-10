@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import List, Optional
 
 from psycopg.conninfo import make_conninfo
 from pydantic import Field, model_validator
@@ -12,6 +12,12 @@ class Settings(BaseSettings):
     internal_token: str = Field(min_length=16)
     # the SellOps API the agent's tools will call
     sellops_api_url: str = "http://localhost:8000/api/v1"
+    # same value as BOT_SERVICE_SECRET in sellops-backend
+    bot_service_secret: Optional[str] = None
+    # customer photos are downloaded only from these hosts (and their subdomains)
+    image_hosts: List[str] = ["fbcdn.net", "fbsbx.com"]
+    # shortcut: dummy checkout page until there is a payment gateway
+    payment_link_base: str = "https://pay.example.com/sellops"
 
     # chat model: OpenAI when LLM_BASE_URL is empty, otherwise any OpenAI-compatible server
     llm_model: str = "gpt-5.4-mini"

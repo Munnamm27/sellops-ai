@@ -12,6 +12,8 @@ os.environ.update(
     FB_APP_SECRET="app-secret",
     FB_PAGE_TOKEN="",
     PLAYGROUND_ENABLED="true",
+    BOT_SERVICE_SECRET="test-bot-secret",
+    SELLOPS_API_URL="http://sellops.test/api/v1",
     # same Postgres server as dev (password from .env), separate database
     POSTGRES_DB="sellops_ai_test",
     DATABASE_URL="",

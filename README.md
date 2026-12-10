@@ -30,6 +30,10 @@ Bot playground ─────┘   :8001             :8002
   - `classifier.py`: one LLM call, only when both are unsure.
   - `node.py`: runs the tiers and records `intent`, `confidence` and `router_tier` in the state. If every tier fails, the message goes to `small_talk`.
 - `agent/embeddings.py`: the embedding model for the router. OpenAI `text-embedding-3-small` by default, or a local one through `EMBEDDING_BASE_URL`.
+- `agent/tools/`: the functions the agent uses to act, each a LangChain tool calling the SellOps API as the page's bot user. `page_id` and the photo URL come from the state, never from the LLM.
+  - `api.py`: gets and caches the bot token, retries once (reads always; writes only when the request never left), and turns API errors into messages the LLM can act on.
+  - `products.py`: `search_products`, `find_products_by_description`, `find_products_by_photo`. Results never include cost prices or exact stock.
+  - `orders.py`: `get_delivery_charge`, `create_order`, `find_orders`, `create_payment_link` (a dummy link for now).
 - `agent/graph/builder.py`: wires the nodes together: `START → router → <intent> → END`. Each intent branch is a plain LLM reply until its subgraph is built.
 
 The full workflow plan, with the router and the intent subgraphs, is in the plan artifact.
