@@ -4,18 +4,22 @@ A thread paused at an interrupt (the order summary waiting for a yes) is resumed
 any other thread starts a new turn from check_handoff.
 """
 
+from langchain_core.callbacks import UsageMetadataCallbackHandler
 from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.types import Command
 
+from agent import transcript
 from agent.graph.checkpointer import thread_id
 from shared.messages import AgentReply, InboundMessage
 
 
 def run_turn(graph, message: InboundMessage) -> AgentReply:
     """The reply (none when a person has the chat), and how the graph got there, for the test chat."""
-    config = {"configurable": {"thread_id": thread_id(message.page_id, message.sender_id)}}
+    thread = {"configurable": {"thread_id": thread_id(message.page_id, message.sender_id)}}
+    usage = UsageMetadataCallbackHandler()  # counts the tokens of every LLM call in this turn
+    config = {**thread, "callbacks": [usage]}
     text = message.text or "(sent a photo)"
-    paused = bool(graph.get_state(config).interrupts)
+    paused = bool(graph.get_state(thread).interrupts)
     if paused:
         result = graph.invoke(Command(resume={"text": text, "image_url": message.image_url}), config)
     else:
@@ -31,10 +35,12 @@ def run_turn(graph, message: InboundMessage) -> AgentReply:
 
     last = result["messages"][-1]
     reply = last.text if isinstance(last, AIMessage) else None
-    after = graph.get_state(config)
+    after = graph.get_state(thread)
     state = after.values
+    replies = [reply] if reply else []
+    transcript.record(message, replies, state, transcript.usage_of(usage.usage_metadata))
     return AgentReply(
-        replies=[reply] if reply else [],
+        replies=replies,
         debug={
             # router: a new turn; confirmation: the reply to an order summary; silent: a person has the chat
             "route": "silent" if reply is None else "confirmation" if paused else "router",

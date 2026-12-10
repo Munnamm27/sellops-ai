@@ -5,10 +5,13 @@ import uuid
 
 import pytest
 from fastapi.testclient import TestClient
+from langchain_core.language_models import BaseChatModel
+from langchain_core.outputs import ChatGeneration, ChatResult
 
 from agent.config import settings
 from gateway import agent_client, messenger, webhook
 from main import app
+from tests.conftest import fake_model
 
 
 def new_customer():
@@ -128,3 +131,45 @@ def test_llm_points_at_openai_or_a_local_server(monkeypatch):
     monkeypatch.setattr(settings, "llm_model", "qwen2.5:7b-instruct-q4_K_M")
     local = get_llm()
     assert (local.openai_api_base, local.model_name) == ("http://localhost:11434/v1", "qwen2.5:7b-instruct-q4_K_M")
+
+
+class PricedModel(BaseChatModel):
+    """The fake model, but reporting token usage the way OpenAI models do."""
+
+    @property
+    def _llm_type(self):
+        return "priced-fake"
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs):
+        reply = fake_model(messages)
+        reply.usage_metadata = {"input_tokens": 1000, "output_tokens": 50, "total_tokens": 1050}
+        reply.response_metadata = {"model_name": "fake-model"}
+        return ChatResult(generations=[ChatGeneration(message=reply)])
+
+
+def test_every_turn_is_saved_with_what_its_llm_calls_cost(monkeypatch):
+    import main
+    from agent import transcript
+
+    saved = []
+    monkeypatch.setattr(main, "get_llm", PricedModel)
+    monkeypatch.setattr(settings, "llm_input_cost_per_1m", 0.25)
+    monkeypatch.setattr(settings, "llm_output_cost_per_1m", 2.0)
+    monkeypatch.setattr(transcript.api, "request", lambda page_id, method, path, json: saved.append((path, json)))
+
+    customer = new_customer()
+    with TestClient(app) as gateway:
+        assert playground(gateway, "Hi", customer)["replies"]  # rules route it: one LLM call, the reply
+        assert playground(gateway, "kemon achen bhai, ekta kotha bolben", customer)["replies"]  # router LLM, then the reply
+
+    (path, first), (_, second) = saved
+    assert path == "/conversations/turns"
+    assert first["customer"] == {"text": "Hi", "image_url": None} and first["channel"] == "playground"
+    assert first["replies"][0].startswith("You said: Hi") and first["intent"] == "small_talk"
+    assert first["usage"] == {"model": "fake-model", "input_tokens": 1000, "output_tokens": 50, "cost": 0.00035}
+    assert second["usage"]["input_tokens"] == 2000  # both calls of the turn are counted
+
+
+def test_a_failed_save_never_costs_the_customer_their_reply(gateway):
+    # the autouse fixture makes the SellOps API answer 503, so the save fails
+    assert playground(gateway, "Hi", new_customer())["replies"][0].startswith("You said: Hi")

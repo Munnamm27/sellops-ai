@@ -29,7 +29,8 @@ Bot playground ─────┘        main.py :8001
   - `existing_orders.py`: the `order_status` and `payment` branches, `lookup_orders → answer_orders`. Orders are found only by a phone number or order number taken from the message by pattern (Bangla digits too), or by the phone the customer ordered with in this chat. Payment questions also get a payment link for each order with money due.
   - `handoff.py`: `check_handoff` runs first on every message; while staff have the chat (an open handoff in the backend) the agent stays silent. `hand_off` is the `handoff` branch: it opens a handoff and tells the customer a person will reply. Staff give the chat back by resolving the handoff (`POST /handoffs/{uuid}/resolve` in sellops-backend).
   - `reply.py`: a plain LLM reply for `small_talk`.
-- `agent/graph/turn.py`: one message, one turn. A thread paused at the summary is resumed with the message; any other starts at the router.
+- `agent/graph/turn.py`: one message, one turn. A thread paused at the summary is resumed with the message; any other starts at the router. It counts the tokens of every LLM call in the turn.
+- `agent/transcript.py`: saves each turn (customer message, replies, tokens and cost from `LLM_INPUT_COST_PER_1M` / `LLM_OUTPUT_COST_PER_1M`) in sellops-backend, where staff read it under Conversations. A failed save never blocks the reply.
 - `agent/router/`: the intent router, the first node for every message. Tiers in order, cheapest first:
   - `rules.py`: Bangla, Banglish and English keywords; used only when exactly one intent matches. A photo is always `product_query`.
   - `embedding.py`: compares the message's meaning with `examples.py`; used when the best intent is close enough and clearly ahead.

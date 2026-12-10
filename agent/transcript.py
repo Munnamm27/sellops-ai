@@ -1,0 +1,42 @@
+"""Saves every turn in the SellOps backend, so staff can read the chat and what the AI cost."""
+
+import logging
+
+from agent.config import settings
+from agent.tools.api import api
+from shared.messages import InboundMessage
+
+logger = logging.getLogger(__name__)
+
+
+def usage_of(per_model: dict) -> dict:
+    """Totals the turn's LLM calls (from UsageMetadataCallbackHandler) and prices them."""
+    tokens_in = sum(u.get("input_tokens", 0) for u in per_model.values())
+    tokens_out = sum(u.get("output_tokens", 0) for u in per_model.values())
+    cost = (tokens_in * settings.llm_input_cost_per_1m + tokens_out * settings.llm_output_cost_per_1m) / 1_000_000
+    return {
+        "model": ", ".join(per_model)[:100] or None,
+        "input_tokens": tokens_in,
+        "output_tokens": tokens_out,
+        "cost": round(cost, 6),
+    }
+
+
+def record(message: InboundMessage, replies: list, state: dict, usage: dict):
+    """Never blocks the reply: a failed save is logged and the customer still gets their answer."""
+    draft = state.get("draft") or {}
+    body = {
+        "page_id": message.page_id,
+        "sender_id": message.sender_id,
+        "channel": message.channel,
+        "customer": {"text": message.text, "image_url": message.image_url},
+        "replies": replies,
+        "intent": state.get("intent"),
+        "customer_name": draft.get("customer_name"),
+        "customer_phone": state.get("known_phone") or draft.get("customer_phone"),
+        "usage": usage,
+    }
+    try:
+        api.request(message.page_id, "POST", "/conversations/turns", json=body)
+    except Exception:
+        logger.exception("Could not save the turn for %s", message.sender_id)

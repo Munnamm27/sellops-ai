@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     llm_model: str = "gpt-5.4-mini"
     llm_base_url: Optional[str] = None
     llm_api_key: Optional[str] = None
+    # USD per million tokens, to show what each chat costs; 0 for a local model
+    llm_input_cost_per_1m: float = 0.0
+    llm_output_cost_per_1m: float = 0.0
 
     # router's embedding tier; key falls back to LLM_API_KEY
     embedding_model: str = "text-embedding-3-small"
