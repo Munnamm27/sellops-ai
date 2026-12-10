@@ -1,4 +1,4 @@
-"""The contract between the gateway and the agent. Both services import it."""
+"""What the gateway hands the agent, and what it gets back. Channel-neutral."""
 
 from typing import List, Literal, Optional
 
@@ -20,6 +20,3 @@ class AgentReply(BaseModel):
     # how the graph handled the message (intent, router tier, waiting for a yes...): shown in the test chat only
     debug: Optional[dict] = None
 
-
-# header the gateway sends so only it can call the agent
-INTERNAL_TOKEN_HEADER = "X-Internal-Token"

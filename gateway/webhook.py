@@ -4,8 +4,8 @@ import json
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 
+from agent.config import settings
 from gateway import agent_client, messenger
-from gateway.config import settings
 from shared.messages import InboundMessage
 
 webhook_router = APIRouter(prefix="/webhook", tags=["webhook"])
@@ -23,8 +23,8 @@ def verify(
     raise HTTPException(status_code=403, detail="Verification failed")
 
 
-async def reply_on_messenger(message: InboundMessage):
-    for text in (await agent_client.ask(message)).replies:
+async def reply_on_messenger(graph, message: InboundMessage):
+    for text in (await agent_client.ask(graph, message)).replies:
         await messenger.send(message.sender_id, text)
 
 
@@ -49,7 +49,7 @@ async def receive(request: Request, background_tasks: BackgroundTasks):
             raise HTTPException(status_code=404, detail="Not found")
         replies, debug = [], []
         for message in messenger.parse(payload, "playground"):
-            answer = await agent_client.ask(message)
+            answer = await agent_client.ask(request.app.state.graph, message)
             replies += answer.replies
             debug.append(answer.debug)
         return {"replies": replies, "debug": debug}
@@ -59,5 +59,5 @@ async def receive(request: Request, background_tasks: BackgroundTasks):
     if payload.get("object") == "page":
         # Facebook retries if we take more than a few seconds, so answer first
         for message in messenger.parse(payload, "messenger"):
-            background_tasks.add_task(reply_on_messenger, message)
+            background_tasks.add_task(reply_on_messenger, request.app.state.graph, message)
     return {"status": "received"}

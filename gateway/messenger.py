@@ -7,7 +7,7 @@ from typing import List, Optional
 
 import httpx
 
-from gateway.config import settings
+from agent.config import settings
 from shared.messages import InboundMessage
 
 logger = logging.getLogger(__name__)

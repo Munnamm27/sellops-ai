@@ -1,28 +1,22 @@
-"""The gateway's only link to the agent service: one HTTP call per message."""
+"""The gateway's only link to the agent: one graph run per message."""
 
 import logging
 
-import httpx
+from fastapi.concurrency import run_in_threadpool
 
-from gateway.config import settings
-from shared.messages import INTERNAL_TOKEN_HEADER, AgentReply, InboundMessage
+from agent.graph.turn import run_turn
+from shared.messages import AgentReply, InboundMessage
 
 logger = logging.getLogger(__name__)
 
 FALLBACK = "Sorry, I couldn't process that right now. Please try again in a moment."
 
 
-async def ask(message: InboundMessage) -> AgentReply:
+async def ask(graph, message: InboundMessage) -> AgentReply:
     try:
-        async with httpx.AsyncClient(timeout=60) as client:
-            response = await client.post(
-                f"{settings.agent_url}/invoke",
-                json=message.model_dump(),
-                headers={INTERNAL_TOKEN_HEADER: settings.internal_token},
-            )
-            response.raise_for_status()
-            return AgentReply.model_validate(response.json())
-    except (httpx.HTTPError, ValueError):
-        # the customer still gets an answer when the agent is down
-        logger.exception("Agent call failed for %s", message.sender_id)
+        # the graph is synchronous (LLM and API calls block); keep it off the event loop
+        return await run_in_threadpool(run_turn, graph, message)
+    except Exception:
+        # the customer still gets an answer when the LLM, database or API fails
+        logger.exception("Agent failed for %s", message.sender_id)
         return AgentReply(replies=[FALLBACK])

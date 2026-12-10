@@ -1,25 +1,25 @@
 # sellops-ai
 
-An AI moderator for a Facebook page: it answers questions, takes orders, takes payment and shows order status. It is built with LangGraph and runs as separate services.
+An AI moderator for a Facebook page: it answers questions, takes orders, takes payment and shows order status. It is built with LangGraph and runs as one FastAPI app on port 8001.
 
 ## Architecture
 
 ```
 Facebook Messenger ─┐
-                    ├─► gateway ──HTTP──► agent ──tools──► SellOps API (sellops-backend)
-Bot playground ─────┘   :8001             :8002
+                    ├─► gateway/ ──► agent/ ──tools──► SellOps API (sellops-backend)
+Bot playground ─────┘        main.py :8001
 ```
 
-| Folder | Service | Owns |
-|---|---|---|
-| `gateway/` | Gateway, port 8001 | the webhook; Messenger formats, signatures and the Send API |
-| `agent/` | Agent, port 8002 | the LangGraph workflow: state, router, nodes, tools |
-| `shared/` | none | the message contract both services speak (`InboundMessage`, `AgentReply`) |
+| Folder | Owns |
+|---|---|
+| `main.py` | the app: builds the graph at startup, CORS, mounts the webhook |
+| `gateway/` | the channels: the webhook; Messenger formats, signatures and the Send API |
+| `agent/` | the LangGraph workflow: state, router, nodes, tools; all settings in `agent/config.py` |
+| `shared/` | the channel-neutral message (`InboundMessage`) and the agent's answer (`AgentReply`) |
 
 - `gateway/webhook.py`: one `POST /webhook` for both channels. Facebook sends `"object": "page"`, which must be signed; the playground sends `"object": "playground"` and gets its replies back in the response.
 - `gateway/messenger.py`: verifies the signature, parses events, and sends replies.
-- `gateway/agent_client.py`: the only call from the gateway to the agent. If the agent is down, it sends a fallback reply.
-- `agent/main.py`: `POST /invoke`; only callers with `INTERNAL_TOKEN` are accepted.
+- `gateway/agent_client.py`: the only call from the gateway into the agent: runs one graph turn off the event loop. If it fails, the customer gets a fallback reply.
 - `agent/graph/state.py`: the conversation state.
 - `agent/graph/checkpointer.py`: persistence. LangGraph saves the state after every node in Postgres (`sellops_ai`), one thread per page and customer (`{page_id}:{sender_id}`), so a conversation survives restarts.
 - `agent/llm.py`: the only place a chat model is created. OpenAI by default; set `LLM_BASE_URL` to use a local quantized model on any OpenAI-compatible server (Ollama, llama.cpp, vLLM).
@@ -49,13 +49,12 @@ The full workflow plan, with the router and the intent subgraphs, is in the plan
 ```bash
 python3.12 -m venv .venv
 .venv/bin/pip install -r req.txt
-cp .env.example .env          # set INTERNAL_TOKEN and POSTGRES_PASSWORD
+cp .env.example .env          # set POSTGRES_PASSWORD, BOT_SERVICE_SECRET and LLM_API_KEY
 # once: the agent's databases (tables are created on startup)
 docker exec projects-postgres-1 psql -U postgres -c 'CREATE DATABASE sellops_ai'
 docker exec projects-postgres-1 psql -U postgres -c 'CREATE DATABASE sellops_ai_test'
 
-.venv/bin/uvicorn agent.main:app --port 8002 --reload
-.venv/bin/uvicorn gateway.main:app --port 8001 --reload
+.venv/bin/uvicorn main:app --port 8001 --reload
 .venv/bin/pytest
 ```
 

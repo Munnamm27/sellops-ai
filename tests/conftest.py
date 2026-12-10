@@ -5,9 +5,8 @@ from langchain_core.embeddings import Embeddings
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableLambda
 
-# set before the services import their settings; env vars win over .env
+# set before the app imports its settings; env vars win over .env
 os.environ.update(
-    INTERNAL_TOKEN="test-internal-token-0123456789",
     FB_VERIFY_TOKEN="verify-me",
     FB_APP_SECRET="app-secret",
     FB_PAGE_TOKEN="",
@@ -40,11 +39,11 @@ class NoMatchEmbeddings(Embeddings):
 def no_real_models(monkeypatch):
     import httpx
 
-    import agent.main
+    import main
     from agent.tools import api
 
     # no test reaches a real SellOps API; tests that need one use the fake in test_tools
     monkeypatch.setattr(api.api, "http", httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(503))))
 
-    monkeypatch.setattr(agent.main, "get_llm", lambda: RunnableLambda(fake_model))
-    monkeypatch.setattr(agent.main, "get_embedder", NoMatchEmbeddings)
+    monkeypatch.setattr(main, "get_llm", lambda: RunnableLambda(fake_model))
+    monkeypatch.setattr(main, "get_embedder", NoMatchEmbeddings)
