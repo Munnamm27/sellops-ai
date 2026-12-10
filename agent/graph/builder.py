@@ -1,20 +1,23 @@
 """Wires the nodes into the LangGraph workflow:
 
-START → router ─┬─ product_query → find_products → answer_products → END
+START → check_handoff ─┬─ a person has the chat → END (silent)
+                       └─ router ─┐
+router ─┬─ product_query → find_products → answer_products → END
                 ├─ place_order → extract_slots → validate_order ─┬─ ask_missing → END
                 │                                                 └─ show_summary → wait_for_reply (pause)
                 │      confirm_check ←────────────────────────────────────────────────┘
                 │        ├─ YES → place_now → END     ├─ NO → drop_order → END
                 │        ├─ CHANGE → extract_slots    └─ OTHER → router
                 ├─ order_status, payment → lookup_orders → answer_orders → END
-                └─ handoff, small_talk → reply → END
+                ├─ handoff → hand_off → END (silent from then on)
+                └─ small_talk → reply → END
 """
 
 from langchain_core.language_models import BaseChatModel
 from langgraph.graph import END, START, StateGraph
 
 from agent.graph.state import ChatState
-from agent.nodes import existing_orders, order
+from agent.nodes import existing_orders, handoff, order
 from agent.nodes.products import answer_products, find_products
 from agent.nodes.reply import reply
 from agent.router.embedding import EmbeddingMatcher
@@ -53,7 +56,13 @@ def build_graph(llm: BaseChatModel, matcher: EmbeddingMatcher, checkpointer=None
     graph.add_edge("lookup_orders", "answer_orders")
     graph.add_edge("answer_orders", END)
 
+    graph.add_node("check_handoff", handoff.check_handoff)
+    graph.add_node("hand_off", handoff.hand_off)
+    graph.add_conditional_edges("check_handoff", handoff.after_check, ["router", END])
+    graph.add_edge("hand_off", END)
+
     branches = {
+        "handoff": "hand_off",
         "product_query": "find_products",
         "place_order": "extract_slots",
         "order_status": "lookup_orders",
@@ -67,6 +76,6 @@ def build_graph(llm: BaseChatModel, matcher: EmbeddingMatcher, checkpointer=None
             graph.add_edge(intent, END)
             branches[intent] = intent
 
-    graph.add_edge(START, "router")
+    graph.add_edge(START, "check_handoff")
     graph.add_conditional_edges("router", lambda state: state["intent"], branches)
     return graph.compile(checkpointer=checkpointer)

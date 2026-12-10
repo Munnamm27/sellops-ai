@@ -27,7 +27,8 @@ Bot playground ─────┘   :8001             :8002
   - `products.py`: the `product_query` branch, `find_products → answer_products`. It searches by photo, by name, then by description; replies only from what the shop has.
   - `order.py`: the `place_order` branch. `extract_slots` (LLM fills the form) → `validate_order` (products, stock, phone and district checked against the shop) → `ask_missing`, or `show_summary` (built in code, exact totals) → `wait_for_reply`, a LangGraph **interrupt**: the thread pauses in Postgres until the next message → `confirm_check` (LLM reads yes / change / no / other) → `place_now` (creates the order, plus the payment link for Pay Now).
   - `existing_orders.py`: the `order_status` and `payment` branches, `lookup_orders → answer_orders`. Orders are found only by a phone number or order number taken from the message by pattern (Bangla digits too), or by the phone the customer ordered with in this chat. Payment questions also get a payment link for each order with money due.
-  - `reply.py`: a plain LLM reply for `handoff` (until step 11) and `small_talk`.
+  - `handoff.py`: `check_handoff` runs first on every message; while staff have the chat (an open handoff in the backend) the agent stays silent. `hand_off` is the `handoff` branch: it opens a handoff and tells the customer a person will reply. Staff give the chat back by resolving the handoff (`POST /handoffs/{uuid}/resolve` in sellops-backend).
+  - `reply.py`: a plain LLM reply for `small_talk`.
 - `agent/graph/turn.py`: one message, one turn. A thread paused at the summary is resumed with the message; any other starts at the router.
 - `agent/router/`: the intent router, the first node for every message. Tiers in order, cheapest first:
   - `rules.py`: Bangla, Banglish and English keywords; used only when exactly one intent matches. A photo is always `product_query`.

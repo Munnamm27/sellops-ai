@@ -4,14 +4,17 @@ A thread paused at an interrupt (the order summary waiting for a yes) is resumed
 any other thread starts a new turn from the router.
 """
 
-from langchain_core.messages import HumanMessage
+from typing import Optional
+
+from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.types import Command
 
 from agent.graph.checkpointer import thread_id
 from shared.messages import InboundMessage
 
 
-def run_turn(graph, message: InboundMessage) -> str:
+def run_turn(graph, message: InboundMessage) -> Optional[str]:
+    """The reply, or None when the agent stays silent (a person has the chat)."""
     config = {"configurable": {"thread_id": thread_id(message.page_id, message.sender_id)}}
     text = message.text or "(sent a photo)"
     if graph.get_state(config).interrupts:
@@ -26,4 +29,5 @@ def run_turn(graph, message: InboundMessage) -> str:
             },
             config,
         )
-    return result["messages"][-1].text
+    last = result["messages"][-1]
+    return last.text if isinstance(last, AIMessage) else None

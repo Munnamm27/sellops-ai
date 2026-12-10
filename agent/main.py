@@ -46,4 +46,5 @@ def invoke(
 ):
     if not token or not hmac.compare_digest(token, settings.internal_token):
         raise HTTPException(status_code=401, detail="Unknown caller")
-    return AgentReply(replies=[run_turn(request.app.state.graph, message)])
+    reply = run_turn(request.app.state.graph, message)
+    return AgentReply(replies=[reply] if reply else [])
