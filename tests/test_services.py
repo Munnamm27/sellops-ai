@@ -55,7 +55,7 @@ def agent_over_asgi(monkeypatch, agent):
 
 
 def playground(text, sender):
-    return gateway.post("/webhook", json=payload(event(text, sender), object="playground")).json()
+    return {"replies": gateway.post("/webhook", json=payload(event(text, sender), object="playground")).json()["replies"]}
 
 
 def test_facebook_webhook_verification():
@@ -102,6 +102,10 @@ def test_unsigned_or_forged_facebook_posts_are_refused():
 def test_playground_uses_the_same_webhook_and_gets_replies_back(monkeypatch, agent_over_asgi):
     assert playground("price koto?", new_customer()) == {"replies": ["You said: price koto? (message 1 in this chat)"]}
 
+    debug = gateway.post("/webhook", json=payload(event("Hi", new_customer()), object="playground")).json()["debug"]
+    assert debug == [{"route": "router", "intent": "small_talk", "router_tier": "rules", "confirmation": None,
+                      "waiting_for_yes": False, "handed_off": False}]
+
     monkeypatch.setattr(gateway_settings, "playground_enabled", False)
     assert gateway.post("/webhook", json=payload(event("hi"), object="playground")).status_code == 404
 
@@ -120,7 +124,7 @@ def test_each_customer_has_their_own_thread_that_survives_a_restart(agent_over_a
 def test_customer_gets_a_fallback_when_the_agent_is_down(monkeypatch):
     monkeypatch.setattr(gateway_settings, "agent_url", "http://127.0.0.1:9")
     response = gateway.post("/webhook", json=payload(event("hi"), object="playground"))
-    assert response.json() == {"replies": [agent_client.FALLBACK]}
+    assert response.json() == {"replies": [agent_client.FALLBACK], "debug": [None]}
 
 
 def test_agent_only_answers_the_gateway(agent):

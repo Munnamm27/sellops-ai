@@ -24,7 +24,7 @@ def verify(
 
 
 async def reply_on_messenger(message: InboundMessage):
-    for text in await agent_client.ask(message):
+    for text in (await agent_client.ask(message)).replies:
         await messenger.send(message.sender_id, text)
 
 
@@ -33,7 +33,8 @@ async def receive(request: Request, background_tasks: BackgroundTasks):
     """
     One webhook, two callers, same payload format:
     - Facebook ("object": "page"): signed; answered at once, replies go out through the Send API.
-    - The playground ("object": "playground"): unsigned, dev only; replies come back in the response.
+    - The playground ("object": "playground"): unsigned, dev only; replies and how the agent
+      routed each message come back in the response.
     """
     body = await request.body()
     try:
@@ -46,10 +47,12 @@ async def receive(request: Request, background_tasks: BackgroundTasks):
     if payload.get("object") == "playground":
         if not settings.playground_enabled:
             raise HTTPException(status_code=404, detail="Not found")
-        replies = []
+        replies, debug = [], []
         for message in messenger.parse(payload, "playground"):
-            replies += await agent_client.ask(message)
-        return {"replies": replies}
+            answer = await agent_client.ask(message)
+            replies += answer.replies
+            debug.append(answer.debug)
+        return {"replies": replies, "debug": debug}
 
     if not messenger.valid_signature(body, request.headers.get("X-Hub-Signature-256")):
         raise HTTPException(status_code=403, detail="Invalid signature")

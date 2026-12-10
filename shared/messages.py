@@ -16,7 +16,9 @@ class InboundMessage(BaseModel):
 
 
 class AgentReply(BaseModel):
-    replies: List[str]
+    replies: List[str]  # empty when the agent stays silent
+    # how the graph handled the message (intent, router tier, waiting for a yes...): shown in the test chat only
+    debug: Optional[dict] = None
 
 
 # header the gateway sends so only it can call the agent

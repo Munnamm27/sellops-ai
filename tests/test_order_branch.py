@@ -49,7 +49,9 @@ def chat(sellops):
     graph = build_graph(RunnableLambda(scripted_llm), EmbeddingMatcher(NoMatchEmbeddings(), 0.55, 0.05), InMemorySaver())
 
     def say(text):
-        return run_turn(graph, InboundMessage(channel="playground", sender_id="cust", text=text, **PAGE))
+        answer = run_turn(graph, InboundMessage(channel="playground", sender_id="cust", text=text, **PAGE))
+        say.debug = answer.debug
+        return answer.replies[0] if answer.replies else None
 
     say.graph = graph
     say.state = lambda: graph.get_state({"configurable": {"thread_id": f"{PAGE['page_id']}:cust"}}).values
@@ -71,8 +73,10 @@ def test_an_order_is_collected_summarised_and_placed_only_after_yes(chat, sellop
     assert "Payment: Pay now online" in summary and "Rahim, 01711111111" in summary
     assert chat.state()["router_tier"] == "rules, order in progress"  # "pay" alone would mean payment
     assert orders_sent(sellops) == 0  # paused, waiting for the customer
+    assert chat.debug["waiting_for_yes"] is True
 
     placed = chat("ha thik ache")
+    assert chat.debug["route"] == "confirmation" and chat.debug["confirmation"] == "YES"
     assert "#2E5172B0" in placed and "https://pay.example.com/sellops/2e5172b0" in placed
     assert orders_sent(sellops) == 1
     assert chat.state()["draft"] is None and chat.state()["last_order"] == "#2E5172B0"

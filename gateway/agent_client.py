@@ -1,7 +1,6 @@
 """The gateway's only link to the agent service: one HTTP call per message."""
 
 import logging
-from typing import List
 
 import httpx
 
@@ -13,7 +12,7 @@ logger = logging.getLogger(__name__)
 FALLBACK = "Sorry, I couldn't process that right now. Please try again in a moment."
 
 
-async def ask(message: InboundMessage) -> List[str]:
+async def ask(message: InboundMessage) -> AgentReply:
     try:
         async with httpx.AsyncClient(timeout=60) as client:
             response = await client.post(
@@ -22,8 +21,8 @@ async def ask(message: InboundMessage) -> List[str]:
                 headers={INTERNAL_TOKEN_HEADER: settings.internal_token},
             )
             response.raise_for_status()
-            return AgentReply.model_validate(response.json()).replies
+            return AgentReply.model_validate(response.json())
     except (httpx.HTTPError, ValueError):
         # the customer still gets an answer when the agent is down
         logger.exception("Agent call failed for %s", message.sender_id)
-        return [FALLBACK]
+        return AgentReply(replies=[FALLBACK])
