@@ -2,6 +2,7 @@ fastapi
 uvicorn[standard]
 pydantic-settings
 langchain
+langchain-openai
 langgraph
 langgraph-checkpoint-postgres
 psycopg[binary,pool]

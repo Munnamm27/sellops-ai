@@ -13,6 +13,11 @@ class Settings(BaseSettings):
     # the SellOps API the agent's tools will call
     sellops_api_url: str = "http://localhost:8000/api/v1"
 
+    # chat model: OpenAI when LLM_BASE_URL is empty, otherwise any OpenAI-compatible server
+    llm_model: str = "gpt-5.4-mini"
+    llm_base_url: Optional[str] = None
+    llm_api_key: Optional[str] = None
+
     # conversation state lives in its own database, next to the backend's
     postgres_host: str = "localhost"
     postgres_port: int = 5527

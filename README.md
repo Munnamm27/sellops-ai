@@ -22,7 +22,9 @@ Bot playground ─────┘   :8001             :8002
 - `agent/main.py`: `POST /invoke`; only callers with `INTERNAL_TOKEN` are accepted.
 - `agent/graph/state.py`: the conversation state.
 - `agent/graph/checkpointer.py`: persistence. LangGraph saves the state after every node in Postgres (`sellops_ai`), one thread per page and customer (`{page_id}:{sender_id}`), so a conversation survives restarts.
-- `agent/graph/builder.py`: wires the nodes together. Today it is an echo node that counts the messages in the thread.
+- `agent/llm.py`: the only place a chat model is created. OpenAI by default; set `LLM_BASE_URL` to use a local quantized model on any OpenAI-compatible server (Ollama, llama.cpp, vLLM).
+- `agent/nodes/`: one file per graph node. Today `reply.py` answers every message with the LLM.
+- `agent/graph/builder.py`: wires the nodes together: `START → reply → END` for now.
 
 The full workflow plan, with the router and the intent subgraphs, is in the plan artifact.
 

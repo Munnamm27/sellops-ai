@@ -1,21 +1,15 @@
-"""Wires the nodes into the LangGraph workflow. Today: START → echo → END."""
+"""Wires the nodes into the LangGraph workflow. Today: START → reply → END."""
 
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.language_models import BaseChatModel
 from langgraph.graph import END, START, StateGraph
 
 from agent.graph.state import ChatState
+from agent.nodes.reply import reply
 
 
-def echo(state: ChatState):
-    # placeholder until the router and intent nodes land; the count shows the thread is remembered
-    turns = sum(isinstance(m, HumanMessage) for m in state["messages"])
-    text = state["messages"][-1].content
-    return {"messages": [AIMessage(content=f"You said: {text} (message {turns} in this chat)")]}
-
-
-def build_graph(checkpointer=None):
+def build_graph(llm: BaseChatModel, checkpointer=None):
     graph = StateGraph(ChatState)
-    graph.add_node("echo", echo)
-    graph.add_edge(START, "echo")
-    graph.add_edge("echo", END)
+    graph.add_node("reply", lambda state: reply(state, llm))
+    graph.add_edge(START, "reply")
+    graph.add_edge("reply", END)
     return graph.compile(checkpointer=checkpointer)

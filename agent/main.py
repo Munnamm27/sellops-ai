@@ -10,13 +10,14 @@ from langchain_core.messages import HumanMessage
 from agent.config import settings
 from agent.graph.builder import build_graph
 from agent.graph.checkpointer import postgres_checkpointer, thread_id
+from agent.llm import get_llm
 from shared.messages import INTERNAL_TOKEN_HEADER, AgentReply, InboundMessage
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     with postgres_checkpointer() as checkpointer:
-        app.state.graph = build_graph(checkpointer)
+        app.state.graph = build_graph(get_llm(), checkpointer)
         yield
 
 
@@ -45,4 +46,4 @@ def invoke(
         },
         {"configurable": {"thread_id": thread_id(message.page_id, message.sender_id)}},
     )
-    return AgentReply(replies=[result["messages"][-1].content])
+    return AgentReply(replies=[result["messages"][-1].text])

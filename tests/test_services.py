@@ -127,3 +127,18 @@ def test_agent_only_answers_the_gateway(agent):
     body = {"channel": "playground", "page_id": "p", "sender_id": "s", "text": "hi"}
     assert agent.post("/invoke", json=body).status_code == 401
     assert agent.post("/invoke", json=body, headers={"X-Internal-Token": "nope"}).status_code == 401
+
+
+def test_llm_points_at_openai_or_a_local_server(monkeypatch):
+    from agent.config import settings
+    from agent.llm import get_llm
+
+    monkeypatch.setattr(settings, "llm_base_url", "")
+    monkeypatch.setattr(settings, "llm_api_key", "sk-test")
+    assert get_llm().openai_api_base is None
+
+    monkeypatch.setattr(settings, "llm_base_url", "http://localhost:11434/v1")
+    monkeypatch.setattr(settings, "llm_api_key", None)
+    monkeypatch.setattr(settings, "llm_model", "qwen2.5:7b-instruct-q4_K_M")
+    local = get_llm()
+    assert (local.openai_api_base, local.model_name) == ("http://localhost:11434/v1", "qwen2.5:7b-instruct-q4_K_M")
