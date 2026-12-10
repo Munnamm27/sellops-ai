@@ -1,0 +1,60 @@
+import hmac
+import json
+
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
+from fastapi.responses import PlainTextResponse
+
+from gateway import agent_client, messenger
+from gateway.config import settings
+from shared.messages import InboundMessage
+
+webhook_router = APIRouter(prefix="/webhook", tags=["webhook"])
+
+
+@webhook_router.get("", response_class=PlainTextResponse)
+def verify(
+    mode: str = Query(alias="hub.mode"),
+    token: str = Query(alias="hub.verify_token"),
+    challenge: str = Query(alias="hub.challenge"),
+):
+    """Facebook calls this once when the webhook is set up in the app dashboard."""
+    if mode == "subscribe" and settings.fb_verify_token and hmac.compare_digest(token, settings.fb_verify_token):
+        return challenge
+    raise HTTPException(status_code=403, detail="Verification failed")
+
+
+async def reply_on_messenger(message: InboundMessage):
+    for text in await agent_client.ask(message):
+        await messenger.send(message.sender_id, text)
+
+
+@webhook_router.post("")
+async def receive(request: Request, background_tasks: BackgroundTasks):
+    """
+    One webhook, two callers, same payload format:
+    - Facebook ("object": "page"): signed; answered at once, replies go out through the Send API.
+    - The playground ("object": "playground"): unsigned, dev only; replies come back in the response.
+    """
+    body = await request.body()
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Body is not JSON")
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Body must be a JSON object")
+
+    if payload.get("object") == "playground":
+        if not settings.playground_enabled:
+            raise HTTPException(status_code=404, detail="Not found")
+        replies = []
+        for message in messenger.parse(payload, "playground"):
+            replies += await agent_client.ask(message)
+        return {"replies": replies}
+
+    if not messenger.valid_signature(body, request.headers.get("X-Hub-Signature-256")):
+        raise HTTPException(status_code=403, detail="Invalid signature")
+    if payload.get("object") == "page":
+        # Facebook retries if we take more than a few seconds, so answer first
+        for message in messenger.parse(payload, "messenger"):
+            background_tasks.add_task(reply_on_messenger, message)
+    return {"status": "received"}

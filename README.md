@@ -1,19 +1,47 @@
 # sellops-ai
 
-Agentic chatbot for SellOps. FastAPI service; the agent is built with LangChain and LangGraph.
+An AI moderator for a Facebook page: it answers questions, takes orders, takes payment and shows order status. It is built with LangGraph and runs as separate services.
 
-## Layout
+## Architecture
 
-- `core/`: settings and shared helpers
-- `modules/agent/`: the LangGraph graph, its tools and prompts
-- `api/v1/<feature>/`: routes and schemas
+```
+Facebook Messenger ─┐
+                    ├─► gateway ──HTTP──► agent ──tools──► SellOps API (sellops-backend)
+Bot playground ─────┘   :8001             :8002
+```
+
+| Folder | Service | Owns |
+|---|---|---|
+| `gateway/` | Gateway, port 8001 | the webhook; Messenger formats, signatures and the Send API |
+| `agent/` | Agent, port 8002 | the LangGraph workflow: state, router, nodes, tools |
+| `shared/` | none | the message contract both services speak (`InboundMessage`, `AgentReply`) |
+
+- `gateway/webhook.py`: one `POST /webhook` for both channels. Facebook sends `"object": "page"`, which must be signed; the playground sends `"object": "playground"` and gets its replies back in the response.
+- `gateway/messenger.py`: verifies the signature, parses events, and sends replies.
+- `gateway/agent_client.py`: the only call from the gateway to the agent. If the agent is down, it sends a fallback reply.
+- `agent/main.py`: `POST /invoke`; only callers with `INTERNAL_TOKEN` are accepted.
+- `agent/graph/state.py`: the conversation state.
+- `agent/graph/builder.py`: wires the nodes together. Today it is an echo node.
+
+The full workflow plan, with the router and the intent subgraphs, is in the plan artifact.
 
 ## Run
 
 ```bash
 python3.12 -m venv .venv
 .venv/bin/pip install -r req.txt
-cp .env.example .env
-.venv/bin/python app.py      # http://localhost:8001/docs
+cp .env.example .env          # set INTERNAL_TOKEN at least
+
+.venv/bin/uvicorn agent.main:app --port 8002 --reload
+.venv/bin/uvicorn gateway.main:app --port 8001 --reload
 .venv/bin/pytest
+```
+
+Try it without Facebook:
+
+```bash
+curl -s localhost:8001/webhook -H 'Content-Type: application/json' -d '{
+  "object": "playground",
+  "entry": [{"id": "page-1", "messaging": [{"sender": {"id": "me"}, "recipient": {"id": "page-1"}, "message": {"text": "hi"}}]}]
+}'
 ```
