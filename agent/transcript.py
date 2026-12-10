@@ -13,7 +13,13 @@ def usage_of(per_model: dict) -> dict:
     """Totals the turn's LLM calls (from UsageMetadataCallbackHandler) and prices them."""
     tokens_in = sum(u.get("input_tokens", 0) for u in per_model.values())
     tokens_out = sum(u.get("output_tokens", 0) for u in per_model.values())
-    cost = (tokens_in * settings.llm_input_cost_per_1m + tokens_out * settings.llm_output_cost_per_1m) / 1_000_000
+    cached = sum((u.get("input_token_details") or {}).get("cache_read", 0) for u in per_model.values())  # part of input_tokens
+    cached_rate = settings.llm_cached_input_cost_per_1m
+    if cached_rate is None:
+        cached_rate = settings.llm_input_cost_per_1m
+    cost = (
+        (tokens_in - cached) * settings.llm_input_cost_per_1m + cached * cached_rate + tokens_out * settings.llm_output_cost_per_1m
+    ) / 1_000_000
     return {
         "model": ", ".join(per_model)[:100] or None,
         "input_tokens": tokens_in,

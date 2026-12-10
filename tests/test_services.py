@@ -170,6 +170,17 @@ def test_every_turn_is_saved_with_what_its_llm_calls_cost(monkeypatch):
     assert second["usage"]["input_tokens"] == 2000  # both calls of the turn are counted
 
 
+def test_cached_input_is_priced_at_the_cached_rate(monkeypatch):
+    from agent.transcript import usage_of
+
+    monkeypatch.setattr(settings, "llm_input_cost_per_1m", 0.10)
+    monkeypatch.setattr(settings, "llm_output_cost_per_1m", 0.50)
+    call = {"input_tokens": 1000, "output_tokens": 100, "input_token_details": {"cache_read": 600}}
+    assert usage_of({"m": call})["cost"] == 0.00015  #400 * 0.10 + 600 * 0.10 + 100 * 0.50, per million
+    monkeypatch.setattr(settings, "llm_cached_input_cost_per_1m", 0.01)
+    assert usage_of({"m": call})["cost"] == 0.000096  # 400 * 0.10 + 600 * 0.01 + 100 * 0.50, per million
+
+
 def test_a_failed_save_never_costs_the_customer_their_reply(gateway):
     # the autouse fixture makes the SellOps API answer 503, so the save fails
     assert playground(gateway, "Hi", new_customer())["replies"][0].startswith("You said: Hi")

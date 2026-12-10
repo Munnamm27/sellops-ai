@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     # USD per million tokens, to show what each chat costs; 0 for a local model
     llm_input_cost_per_1m: float = 0.0
     llm_output_cost_per_1m: float = 0.0
+    llm_cached_input_cost_per_1m: Optional[float] = None  # unset: cached input costs the full input price
 
     # router's embedding tier; key falls back to LLM_API_KEY
     embedding_model: str = "text-embedding-3-small"
