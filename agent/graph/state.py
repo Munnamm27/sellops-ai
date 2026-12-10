@@ -27,6 +27,7 @@ class ChatState(TypedDict):
     missing: Optional[list]  # what to ask the customer next
     confirmation: Optional[str]  # YES, CHANGE, NO or OTHER, read from the reply to the summary
     last_order: Optional[str]  # order number of the last order placed in this chat
+    last_order_uuid: Optional[str]  # the same order's uuid; a new one means this turn placed it
 
     # order_status and payment branches
     known_phone: Optional[str]  # the customer's own number, from their order or a lookup that found orders

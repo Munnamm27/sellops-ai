@@ -172,6 +172,7 @@ def place_now(state: ChatState):
         "draft": None,
         "cart": None,
         "last_order": order["order_number"],
+        "last_order_uuid": order["uuid"],
         "known_phone": draft.customer_phone,
     }
 

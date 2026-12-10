@@ -71,7 +71,9 @@ def create_order(
         "payment_mode": payment_mode,
         "items": [line.model_dump() if isinstance(line, OrderLine) else line for line in items],
     }
-    return brief(api.request(page_id, "POST", "/orders", json=body))
+    placed = api.request(page_id, "POST", "/orders", json=body)
+    # the uuid links the chat to the order in Conversations
+    return {**brief(placed), "uuid": placed["uuid"]}
 
 
 @tool

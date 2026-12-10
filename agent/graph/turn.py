@@ -19,7 +19,8 @@ def run_turn(graph, message: InboundMessage) -> AgentReply:
     usage = UsageMetadataCallbackHandler()  # counts the tokens of every LLM call in this turn
     config = {**thread, "callbacks": [usage]}
     text = message.text or "(sent a photo)"
-    paused = bool(graph.get_state(thread).interrupts)
+    before = graph.get_state(thread)
+    paused = bool(before.interrupts)
     if paused:
         result = graph.invoke(Command(resume={"text": text, "image_url": message.image_url}), config)
     else:
@@ -38,7 +39,8 @@ def run_turn(graph, message: InboundMessage) -> AgentReply:
     after = graph.get_state(thread)
     state = after.values
     replies = [reply] if reply else []
-    transcript.record(message, replies, state, transcript.usage_of(usage.usage_metadata))
+    placed = state.get("last_order_uuid") if state.get("last_order_uuid") != before.values.get("last_order_uuid") else None
+    transcript.record(message, replies, state, transcript.usage_of(usage.usage_metadata), placed)
     return AgentReply(
         replies=replies,
         debug={

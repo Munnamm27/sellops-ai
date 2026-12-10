@@ -43,6 +43,7 @@ class FakeSellOps:
         self.calls = []
         self.params = []
         self.open_handoffs = set()  # sender ids a person is handling
+        self.turns = []  # turn records the agent saved
         self.tokens_issued = 0
         self.fail = {}  # (method, path) -> list of status codes or exceptions to return first
 
@@ -67,6 +68,9 @@ class FakeSellOps:
 
         if not request.headers.get("Authorization", "").startswith("Bearer token-"):
             return httpx.Response(401, json={"detail": "Invalid or expired token"})
+        if key == ("POST", "/conversations/turns"):
+            self.turns.append(json.loads(request.content))
+            return httpx.Response(201, json={})
         if key == ("POST", "/handoffs"):
             body = json.loads(request.content)
             self.open_handoffs.add(body["sender_id"])
@@ -109,7 +113,7 @@ def sellops(monkeypatch):
     fresh = api_module.SellOpsAPI()
     fresh.http = httpx.Client(transport=httpx.MockTransport(fake))
     monkeypatch.setattr(api_module, "api", fresh)
-    for module in ("agent.tools.products", "agent.tools.orders", "agent.tools.handoff"):
+    for module in ("agent.tools.products", "agent.tools.orders", "agent.tools.handoff", "agent.transcript"):
         monkeypatch.setattr(f"{module}.api", fresh)
     return fake
 

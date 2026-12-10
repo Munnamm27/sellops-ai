@@ -22,7 +22,7 @@ def usage_of(per_model: dict) -> dict:
     }
 
 
-def record(message: InboundMessage, replies: list, state: dict, usage: dict):
+def record(message: InboundMessage, replies: list, state: dict, usage: dict, order_uuid=None):
     """Never blocks the reply: a failed save is logged and the customer still gets their answer."""
     draft = state.get("draft") or {}
     body = {
@@ -35,6 +35,7 @@ def record(message: InboundMessage, replies: list, state: dict, usage: dict):
         "customer_name": draft.get("customer_name"),
         "customer_phone": state.get("known_phone") or draft.get("customer_phone"),
         "usage": usage,
+        "order_uuid": order_uuid,  # set when this turn placed an order
     }
     try:
         api.request(message.page_id, "POST", "/conversations/turns", json=body)

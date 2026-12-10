@@ -13,7 +13,7 @@ from agent.nodes import order as branch
 from agent.router.embedding import EmbeddingMatcher
 from shared.messages import InboundMessage
 from tests.conftest import NoMatchEmbeddings
-from tests.test_tools import PAGE, sellops  # noqa: F401  (fixture)
+from tests.test_tools import ORDER, PAGE, sellops  # noqa: F401  (fixture)
 
 DETAILS = "Rahim, 01711-111111, House 1 Road 2, Dhanmondi, Dhaka. bkash e pay korbo"
 FORMS = {
@@ -80,9 +80,12 @@ def test_an_order_is_collected_summarised_and_placed_only_after_yes(chat, sellop
     assert "#2E5172B0" in placed and "https://pay.example.com/sellops/2e5172b0" in placed
     assert orders_sent(sellops) == 1
     assert chat.state()["draft"] is None and chat.state()["last_order"] == "#2E5172B0"
+    # only the turn that placed the order is linked to it, for the Conversations scorecard
+    assert [t["order_uuid"] for t in sellops.turns] == [None, None, ORDER["uuid"]]
 
     chat("yes")  # a second yes is just a message now: nothing is waiting for it
     assert orders_sent(sellops) == 1
+    assert sellops.turns[-1]["order_uuid"] is None
 
 
 def test_a_change_at_the_summary_updates_the_form_and_asks_again(chat, sellops):
