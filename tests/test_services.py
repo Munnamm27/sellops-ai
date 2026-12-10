@@ -175,6 +175,7 @@ def test_cached_input_is_priced_at_the_cached_rate(monkeypatch):
 
     monkeypatch.setattr(settings, "llm_input_cost_per_1m", 0.10)
     monkeypatch.setattr(settings, "llm_output_cost_per_1m", 0.50)
+    monkeypatch.setattr(settings, "llm_cached_input_cost_per_1m", None)
     call = {"input_tokens": 1000, "output_tokens": 100, "input_token_details": {"cache_read": 600}}
     assert usage_of({"m": call})["cost"] == 0.00015  #400 * 0.10 + 600 * 0.10 + 100 * 0.50, per million
     monkeypatch.setattr(settings, "llm_cached_input_cost_per_1m", 0.01)
