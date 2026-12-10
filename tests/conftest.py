@@ -7,4 +7,7 @@ os.environ.update(
     FB_APP_SECRET="app-secret",
     FB_PAGE_TOKEN="",
     PLAYGROUND_ENABLED="true",
+    # same Postgres server as dev (password from .env), separate database
+    POSTGRES_DB="sellops_ai_test",
+    DATABASE_URL="",
 )

@@ -1,4 +1,7 @@
-from pydantic import Field
+from typing import Optional
+
+from psycopg.conninfo import make_conninfo
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -9,6 +12,28 @@ class Settings(BaseSettings):
     internal_token: str = Field(min_length=16)
     # the SellOps API the agent's tools will call
     sellops_api_url: str = "http://localhost:8000/api/v1"
+
+    # conversation state lives in its own database, next to the backend's
+    postgres_host: str = "localhost"
+    postgres_port: int = 5527
+    postgres_user: str = "postgres"
+    postgres_password: str = ""
+    postgres_db: str = "sellops_ai"
+    # overrides the POSTGRES_* values when set
+    database_url: Optional[str] = None
+
+    @model_validator(mode="after")
+    def build_database_url(self):
+        if not self.database_url:
+            # make_conninfo quotes special characters in the password
+            self.database_url = make_conninfo(
+                host=self.postgres_host,
+                port=self.postgres_port,
+                user=self.postgres_user,
+                password=self.postgres_password or None,
+                dbname=self.postgres_db,
+            )
+        return self
 
 
 settings = Settings()

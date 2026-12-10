@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import uuid
 
 import httpx
 import pytest
@@ -12,7 +13,11 @@ from gateway.config import settings as gateway_settings
 from gateway.main import app as gateway_app
 
 gateway = TestClient(gateway_app)
-agent = TestClient(agent_app)
+
+
+def new_customer():
+    # the test database is shared between runs, so every test talks as a new customer
+    return f"cust-{uuid.uuid4().hex[:8]}"
 
 
 def event(text=None, sender="cust-1", **message):
@@ -32,7 +37,14 @@ def signed(body: dict):
 
 
 @pytest.fixture
-def agent_over_asgi(monkeypatch):
+def agent():
+    # the context manager runs the lifespan, which opens the Postgres checkpointer
+    with TestClient(agent_app) as client:
+        yield client
+
+
+@pytest.fixture
+def agent_over_asgi(monkeypatch, agent):
     """Route the gateway's agent calls into the agent app in-process, so both services run for real."""
     real = httpx.AsyncClient
 
@@ -40,6 +52,10 @@ def agent_over_asgi(monkeypatch):
         return real(transport=httpx.ASGITransport(app=agent_app), base_url=gateway_settings.agent_url, **kwargs)
 
     monkeypatch.setattr(agent_client.httpx, "AsyncClient", client)
+
+
+def playground(text, sender):
+    return gateway.post("/webhook", json=payload(event(text, sender), object="playground")).json()
 
 
 def test_facebook_webhook_verification():
@@ -68,9 +84,10 @@ def test_messenger_message_is_answered_through_the_send_api(monkeypatch, agent_o
         sent.append((recipient, text))
 
     monkeypatch.setattr(webhook.messenger, "send", fake_send)
-    response = gateway.post("/webhook", **signed(payload(event("ami ekta watch chai"))))
+    customer = new_customer()
+    response = gateway.post("/webhook", **signed(payload(event("ami ekta watch chai", customer))))
     assert response.json() == {"status": "received"}
-    assert sent == [("cust-1", "You said: ami ekta watch chai")]
+    assert sent == [(customer, "You said: ami ekta watch chai (message 1 in this chat)")]
 
 
 def test_unsigned_or_forged_facebook_posts_are_refused():
@@ -83,11 +100,21 @@ def test_unsigned_or_forged_facebook_posts_are_refused():
 
 
 def test_playground_uses_the_same_webhook_and_gets_replies_back(monkeypatch, agent_over_asgi):
-    response = gateway.post("/webhook", json=payload(event("price koto?"), object="playground"))
-    assert response.json() == {"replies": ["You said: price koto?"]}
+    assert playground("price koto?", new_customer()) == {"replies": ["You said: price koto? (message 1 in this chat)"]}
 
     monkeypatch.setattr(gateway_settings, "playground_enabled", False)
     assert gateway.post("/webhook", json=payload(event("hi"), object="playground")).status_code == 404
+
+
+def test_each_customer_has_their_own_thread_that_survives_a_restart(agent_over_asgi):
+    ali, rina = new_customer(), new_customer()
+    playground("hi", ali)
+    assert playground("watch ache?", ali) == {"replies": ["You said: watch ache? (message 2 in this chat)"]}
+    assert playground("hello", rina) == {"replies": ["You said: hello (message 1 in this chat)"]}
+
+    # a new lifespan is a fresh process as far as the graph knows: state must come from Postgres
+    with TestClient(agent_app):
+        assert playground("order korbo", ali) == {"replies": ["You said: order korbo (message 3 in this chat)"]}
 
 
 def test_customer_gets_a_fallback_when_the_agent_is_down(monkeypatch):
@@ -96,7 +123,7 @@ def test_customer_gets_a_fallback_when_the_agent_is_down(monkeypatch):
     assert response.json() == {"replies": [agent_client.FALLBACK]}
 
 
-def test_agent_only_answers_the_gateway():
+def test_agent_only_answers_the_gateway(agent):
     body = {"channel": "playground", "page_id": "p", "sender_id": "s", "text": "hi"}
     assert agent.post("/invoke", json=body).status_code == 401
     assert agent.post("/invoke", json=body, headers={"X-Internal-Token": "nope"}).status_code == 401

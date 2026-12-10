@@ -3,5 +3,7 @@ uvicorn[standard]
 pydantic-settings
 langchain
 langgraph
+langgraph-checkpoint-postgres
+psycopg[binary,pool]
 pytest
 httpx

@@ -21,7 +21,8 @@ Bot playground ─────┘   :8001             :8002
 - `gateway/agent_client.py`: the only call from the gateway to the agent. If the agent is down, it sends a fallback reply.
 - `agent/main.py`: `POST /invoke`; only callers with `INTERNAL_TOKEN` are accepted.
 - `agent/graph/state.py`: the conversation state.
-- `agent/graph/builder.py`: wires the nodes together. Today it is an echo node.
+- `agent/graph/checkpointer.py`: persistence. LangGraph saves the state after every node in Postgres (`sellops_ai`), one thread per page and customer (`{page_id}:{sender_id}`), so a conversation survives restarts.
+- `agent/graph/builder.py`: wires the nodes together. Today it is an echo node that counts the messages in the thread.
 
 The full workflow plan, with the router and the intent subgraphs, is in the plan artifact.
 
@@ -30,7 +31,10 @@ The full workflow plan, with the router and the intent subgraphs, is in the plan
 ```bash
 python3.12 -m venv .venv
 .venv/bin/pip install -r req.txt
-cp .env.example .env          # set INTERNAL_TOKEN at least
+cp .env.example .env          # set INTERNAL_TOKEN and POSTGRES_PASSWORD
+# once: the agent's databases (tables are created on startup)
+docker exec projects-postgres-1 psql -U postgres -c 'CREATE DATABASE sellops_ai'
+docker exec projects-postgres-1 psql -U postgres -c 'CREATE DATABASE sellops_ai_test'
 
 .venv/bin/uvicorn agent.main:app --port 8002 --reload
 .venv/bin/uvicorn gateway.main:app --port 8001 --reload
