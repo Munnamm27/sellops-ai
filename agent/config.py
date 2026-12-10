@@ -18,6 +18,14 @@ class Settings(BaseSettings):
     llm_base_url: Optional[str] = None
     llm_api_key: Optional[str] = None
 
+    # router's embedding tier; key falls back to LLM_API_KEY
+    embedding_model: str = "text-embedding-3-small"
+    embedding_base_url: Optional[str] = None
+    embedding_api_key: Optional[str] = None
+    # shortcut: picked by hand; tune both once the router has a labelled evaluation set
+    router_embedding_threshold: float = 0.55
+    router_embedding_margin: float = 0.05
+
     # conversation state lives in its own database, next to the backend's
     postgres_host: str = "localhost"
     postgres_port: int = 5527

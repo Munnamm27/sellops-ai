@@ -24,7 +24,13 @@ Bot playground ─────┘   :8001             :8002
 - `agent/graph/checkpointer.py`: persistence. LangGraph saves the state after every node in Postgres (`sellops_ai`), one thread per page and customer (`{page_id}:{sender_id}`), so a conversation survives restarts.
 - `agent/llm.py`: the only place a chat model is created. OpenAI by default; set `LLM_BASE_URL` to use a local quantized model on any OpenAI-compatible server (Ollama, llama.cpp, vLLM).
 - `agent/nodes/`: one file per graph node. Today `reply.py` answers every message with the LLM.
-- `agent/graph/builder.py`: wires the nodes together: `START → reply → END` for now.
+- `agent/router/`: the intent router, the first node for every message. Tiers in order, cheapest first:
+  - `rules.py`: Bangla, Banglish and English keywords; used only when exactly one intent matches. A photo is always `product_query`.
+  - `embedding.py`: compares the message's meaning with `examples.py`; used when the best intent is close enough and clearly ahead.
+  - `classifier.py`: one LLM call, only when both are unsure.
+  - `node.py`: runs the tiers and records `intent`, `confidence` and `router_tier` in the state. If every tier fails, the message goes to `small_talk`.
+- `agent/embeddings.py`: the embedding model for the router. OpenAI `text-embedding-3-small` by default, or a local one through `EMBEDDING_BASE_URL`.
+- `agent/graph/builder.py`: wires the nodes together: `START → router → <intent> → END`. Each intent branch is a plain LLM reply until its subgraph is built.
 
 The full workflow plan, with the router and the intent subgraphs, is in the plan artifact.
 

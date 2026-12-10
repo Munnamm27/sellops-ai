@@ -10,3 +10,8 @@ class ChatState(TypedDict):
     page_id: str
     sender_id: str
     image_url: Optional[str]
+
+    # set by the router for the latest message
+    intent: Optional[str]
+    confidence: Optional[float]
+    router_tier: Optional[str]  # rules, embedding, llm or fallback

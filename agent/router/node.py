@@ -1,0 +1,45 @@
+"""The router node: tries each tier in order and records which one decided."""
+
+import logging
+
+from langchain_core.language_models import BaseChatModel
+
+from agent.graph.state import ChatState
+from agent.router import classifier, rules
+from agent.router.embedding import EmbeddingMatcher
+
+logger = logging.getLogger(__name__)
+
+
+def make_router(llm: BaseChatModel, matcher: EmbeddingMatcher):
+    def router(state: ChatState):
+        if state.get("image_url"):
+            return decided(state, "product_query", 1.0, "rules")
+        text = state["messages"][-1].text
+
+        intent = rules.match(text)
+        if intent:
+            return decided(state, intent, 1.0, "rules")
+
+        try:
+            found = matcher.match(text)
+            if found:
+                return decided(state, found[0], found[1], "embedding")
+        except Exception:
+            logger.exception("Embedding tier failed; asking the LLM")
+
+        try:
+            intent = classifier.classify(llm, state["messages"])
+            if intent:
+                return decided(state, intent, None, "llm")
+        except Exception:
+            logger.exception("LLM tier failed")
+        # nothing worked: small talk is the safe branch, it only talks
+        return decided(state, "small_talk", None, "fallback")
+
+    return router
+
+
+def decided(state: ChatState, intent, confidence, tier):
+    logger.info("route %s:%s → %s (%s)", state["page_id"], state["sender_id"], intent, tier)
+    return {"intent": intent, "confidence": confidence, "router_tier": tier}
