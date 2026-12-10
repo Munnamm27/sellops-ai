@@ -41,12 +41,14 @@ class FakeSellOps:
 
     def __init__(self):
         self.calls = []
+        self.params = []
         self.tokens_issued = 0
         self.fail = {}  # (method, path) -> list of status codes or exceptions to return first
 
     def __call__(self, request: httpx.Request):
         key = (request.method, request.url.path.removeprefix("/api/v1"))
         self.calls.append(key)
+        self.params.append(dict(request.url.params))
         queued = self.fail.get(key)
         if queued:
             outcome = queued.pop(0)

@@ -26,7 +26,8 @@ Bot playground ─────┘   :8001             :8002
 - `agent/nodes/`: one file per graph branch.
   - `products.py`: the `product_query` branch, `find_products → answer_products`. It searches by photo, by name, then by description; replies only from what the shop has.
   - `order.py`: the `place_order` branch. `extract_slots` (LLM fills the form) → `validate_order` (products, stock, phone and district checked against the shop) → `ask_missing`, or `show_summary` (built in code, exact totals) → `wait_for_reply`, a LangGraph **interrupt**: the thread pauses in Postgres until the next message → `confirm_check` (LLM reads yes / change / no / other) → `place_now` (creates the order, plus the payment link for Pay Now).
-  - `reply.py`: a plain LLM reply for the intents whose branch isn't built yet.
+  - `existing_orders.py`: the `order_status` and `payment` branches, `lookup_orders → answer_orders`. Orders are found only by a phone number or order number taken from the message by pattern (Bangla digits too), or by the phone the customer ordered with in this chat. Payment questions also get a payment link for each order with money due.
+  - `reply.py`: a plain LLM reply for `handoff` (until step 11) and `small_talk`.
 - `agent/graph/turn.py`: one message, one turn. A thread paused at the summary is resumed with the message; any other starts at the router.
 - `agent/router/`: the intent router, the first node for every message. Tiers in order, cheapest first:
   - `rules.py`: Bangla, Banglish and English keywords; used only when exactly one intent matches. A photo is always `product_query`.

@@ -6,14 +6,15 @@ START → router ─┬─ product_query → find_products → answer_products �
                 │      confirm_check ←────────────────────────────────────────────────┘
                 │        ├─ YES → place_now → END     ├─ NO → drop_order → END
                 │        ├─ CHANGE → extract_slots    └─ OTHER → router
-                └─ every other intent → reply → END (until its branch is built)
+                ├─ order_status, payment → lookup_orders → answer_orders → END
+                └─ handoff, small_talk → reply → END
 """
 
 from langchain_core.language_models import BaseChatModel
 from langgraph.graph import END, START, StateGraph
 
 from agent.graph.state import ChatState
-from agent.nodes import order
+from agent.nodes import existing_orders, order
 from agent.nodes.products import answer_products, find_products
 from agent.nodes.reply import reply
 from agent.router.embedding import EmbeddingMatcher
@@ -47,7 +48,17 @@ def build_graph(llm: BaseChatModel, matcher: EmbeddingMatcher, checkpointer=None
     for end in ("ask_missing", "place_now", "drop_order"):
         graph.add_edge(end, END)
 
-    branches = {"product_query": "find_products", "place_order": "extract_slots"}
+    graph.add_node("lookup_orders", existing_orders.lookup_orders)
+    graph.add_node("answer_orders", lambda state: existing_orders.answer_orders(state, llm))
+    graph.add_edge("lookup_orders", "answer_orders")
+    graph.add_edge("answer_orders", END)
+
+    branches = {
+        "product_query": "find_products",
+        "place_order": "extract_slots",
+        "order_status": "lookup_orders",
+        "payment": "lookup_orders",
+    }
 
     for intent in INTENTS:
         if intent not in branches:

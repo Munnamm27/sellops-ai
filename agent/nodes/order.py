@@ -167,7 +167,13 @@ def place_now(state: ChatState):
     else:
         text.append("Please pay in cash when it is delivered.")
     text.append("ধন্যবাদ! / Thank you!")
-    return {"messages": [AIMessage("\n".join(text))], "draft": None, "cart": None, "last_order": order["order_number"]}
+    return {
+        "messages": [AIMessage("\n".join(text))],
+        "draft": None,
+        "cart": None,
+        "last_order": order["order_number"],
+        "known_phone": draft.customer_phone,
+    }
 
 
 def drop_order(state: ChatState):
