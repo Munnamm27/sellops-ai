@@ -48,6 +48,8 @@ class SellOpsAPI:
         )
         if response.status_code != 200:
             logger.error("Bot token for page %s refused: %s", page_id, response.status_code)
+            if response.status_code >= 500:
+                raise ToolException("The shop system is not responding right now.")
             raise ToolException("This page is not connected to a shop right now.")
         token = response.json()["access_token"]
         self._tokens[page_id] = (token, time.monotonic() + TOKEN_SECONDS)

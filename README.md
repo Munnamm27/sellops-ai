@@ -23,7 +23,9 @@ Bot playground ─────┘   :8001             :8002
 - `agent/graph/state.py`: the conversation state.
 - `agent/graph/checkpointer.py`: persistence. LangGraph saves the state after every node in Postgres (`sellops_ai`), one thread per page and customer (`{page_id}:{sender_id}`), so a conversation survives restarts.
 - `agent/llm.py`: the only place a chat model is created. OpenAI by default; set `LLM_BASE_URL` to use a local quantized model on any OpenAI-compatible server (Ollama, llama.cpp, vLLM).
-- `agent/nodes/`: one file per graph node. Today `reply.py` answers every message with the LLM.
+- `agent/nodes/`: one file per graph branch.
+  - `products.py`: the `product_query` branch, `find_products → answer_products`. It searches by photo, by name, then by description; replies only from what the shop has.
+  - `reply.py`: a plain LLM reply for the intents whose branch isn't built yet.
 - `agent/router/`: the intent router, the first node for every message. Tiers in order, cheapest first:
   - `rules.py`: Bangla, Banglish and English keywords; used only when exactly one intent matches. A photo is always `product_query`.
   - `embedding.py`: compares the message's meaning with `examples.py`; used when the best intent is close enough and clearly ahead.

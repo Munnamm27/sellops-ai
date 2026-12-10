@@ -15,3 +15,7 @@ class ChatState(TypedDict):
     intent: Optional[str]
     confidence: Optional[float]
     router_tier: Optional[str]  # rules, embedding, llm or fallback
+
+    # set by find_products; kept for follow-up questions and for the order
+    products: Optional[list]
+    product_search: Optional[str]  # how it searched, or why it failed

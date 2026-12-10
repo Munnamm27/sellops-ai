@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     router_embedding_threshold: float = 0.55
     router_embedding_margin: float = 0.05
 
+    # shortcut: from the dev catalogue (same product ~0.9-1.0 by photo, ~0.27 by words); tune on real chats
+    product_photo_match: float = 0.8
+    product_text_match: float = 0.22
+
     # conversation state lives in its own database, next to the backend's
     postgres_host: str = "localhost"
     postgres_port: int = 5527

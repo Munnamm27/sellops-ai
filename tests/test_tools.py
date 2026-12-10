@@ -27,6 +27,7 @@ WATCH = {
     }],
 }
 OLD = {**WATCH, "uuid": "p-old", "name": "Old Watch", "is_active": False}
+EARBUDS = {**WATCH, "uuid": "p-buds", "name": "Earbuds"}
 ORDER = {
     "uuid": "2e5172b0-1013-4d11-b316-37dbb4c909d2", "status": "placed", "created_at": "2026-12-10T10:00:00Z",
     "items": [{"product_name": "Smart Watch", "variant_name": "Black", "quantity": 1}],
@@ -64,7 +65,10 @@ class FakeSellOps:
         if not request.headers.get("Authorization", "").startswith("Bearer token-"):
             return httpx.Response(401, json={"detail": "Invalid or expired token"})
         if key == ("GET", "/products"):
-            return httpx.Response(200, json={"items": [WATCH, OLD]})
+            search = request.url.params.get("search", "").lower()
+            return httpx.Response(200, json={"items": [p for p in (WATCH, OLD) if search in p["name"].lower()]})
+        if key == ("GET", "/products/search/text"):
+            return httpx.Response(200, json=[{"product": WATCH, "similarity": 0.27}, {"product": EARBUDS, "similarity": 0.15}])
         if key == ("POST", "/products/search/image"):
             return httpx.Response(200, json=[{"product": WATCH, "similarity": 0.93}])
         if key == ("GET", "/delivery-charges"):
