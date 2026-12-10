@@ -19,6 +19,7 @@ def brief(product: dict, similarity: Optional[float] = None) -> dict:
     """What a customer may know about a product. Never cost prices or exact stock."""
     out = {
         "product": product["name"],
+        "photo": {"image": product.get("image"), "url": product.get("image_url")} if product.get("image_url") else None,
         "description": product["description"],
         "options": [
             {

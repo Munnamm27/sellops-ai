@@ -121,7 +121,7 @@ def sellops(monkeypatch):
 def test_products_reach_the_llm_without_cost_price_or_stock_counts(sellops):
     found = search_products.invoke({"query": "watch", **PAGE})
     assert found == [{
-        "product": "Smart Watch", "description": "AMOLED",
+        "product": "Smart Watch", "photo": None, "description": "AMOLED",  # the branch takes the photo out before the LLM
         "options": [{"variant_uuid": "v-black", "name": "Black", "price": "4500.00",
                      "regular_price": "5000.00", "in_stock": True}],
     }]  # the inactive product is left out too

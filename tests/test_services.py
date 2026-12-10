@@ -68,14 +68,34 @@ def test_parse_keeps_text_and_photos_and_skips_the_rest():
 def test_messenger_message_is_answered_through_the_send_api(monkeypatch, gateway):
     sent = []
 
-    async def fake_send(recipient, text):
-        sent.append((recipient, text))
+    async def fake_send(recipient, text=None, image_url=None):
+        sent.append((recipient, text or image_url))
 
     monkeypatch.setattr(webhook.messenger, "send", fake_send)
     customer = new_customer()
     response = gateway.post("/webhook", **signed(payload(event("ami ekta watch chai", customer))))
     assert response.json() == {"status": "received"}
     assert sent == [(customer, "You said: ami ekta watch chai (message 1 in this chat)")]
+
+
+def test_product_photos_follow_the_reply_on_messenger_and_in_the_playground(monkeypatch, gateway):
+    from shared.messages import AgentReply
+
+    async def answer(graph, message):
+        return AgentReply(replies=["Ache, ৳4,500"], photos=[{"image": "a.png", "url": "https://r2/a.png"}])
+
+    sent = []
+
+    async def fake_send(recipient, text=None, image_url=None):
+        sent.append((text, image_url))
+
+    monkeypatch.setattr(agent_client, "ask", answer)
+    monkeypatch.setattr(webhook.messenger, "send", fake_send)
+    gateway.post("/webhook", **signed(payload(event("watch ache?"))))
+    assert sent == [("Ache, ৳4,500", None), (None, "https://r2/a.png")]
+
+    shown = gateway.post("/webhook", json=payload(event("watch ache?"), object="playground")).json()
+    assert (shown["replies"], shown["photos"]) == (["Ache, ৳4,500"], ["https://r2/a.png"])
 
 
 def test_unsigned_or_forged_facebook_posts_are_refused(gateway):
@@ -115,7 +135,7 @@ def test_customer_gets_a_fallback_when_the_agent_fails(monkeypatch, gateway):
 
     monkeypatch.setattr(agent_client, "run_turn", broken)
     response = gateway.post("/webhook", json=payload(event("hi"), object="playground"))
-    assert response.json() == {"replies": [agent_client.FALLBACK], "debug": [None]}
+    assert response.json() == {"replies": [agent_client.FALLBACK], "photos": [], "debug": [None]}
 
 
 def test_llm_points_at_openai_or_a_local_server(monkeypatch):

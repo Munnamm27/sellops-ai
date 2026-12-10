@@ -22,7 +22,7 @@ def run_turn(graph, message: InboundMessage) -> AgentReply:
     before = graph.get_state(thread)
     paused = bool(before.interrupts)
     if paused:
-        result = graph.invoke(Command(resume={"text": text, "image_url": message.image_url}), config)
+        result = graph.invoke(Command(resume={"text": text, "image_url": message.image_url}, update={"reply_photos": []}), config)
     else:
         result = graph.invoke(
             {
@@ -30,6 +30,7 @@ def run_turn(graph, message: InboundMessage) -> AgentReply:
                 "page_id": message.page_id,
                 "sender_id": message.sender_id,
                 "image_url": message.image_url,
+                "reply_photos": [],  # only a product search this turn sends photos
             },
             config,
         )
@@ -39,10 +40,12 @@ def run_turn(graph, message: InboundMessage) -> AgentReply:
     after = graph.get_state(thread)
     state = after.values
     replies = [reply] if reply else []
+    photos = (state.get("reply_photos") or []) if reply else []
     placed = state.get("last_order_uuid") if state.get("last_order_uuid") != before.values.get("last_order_uuid") else None
-    transcript.record(message, replies, state, transcript.usage_of(usage.usage_metadata), placed)
+    transcript.record(message, replies, state, transcript.usage_of(usage.usage_metadata), placed, photos)
     return AgentReply(
         replies=replies,
+        photos=photos,
         debug={
             # router: a new turn; confirmation: the reply to an order summary; silent: a person has the chat
             "route": "silent" if reply is None else "confirmation" if paused else "router",

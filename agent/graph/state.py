@@ -19,6 +19,7 @@ class ChatState(TypedDict):
     # set by find_products; kept for follow-up questions and for the order
     products: Optional[list]
     product_search: Optional[str]  # how it searched, or why it failed
+    reply_photos: Optional[list]  # photos of the products just found, sent after this turn's reply
 
     # the order being taken (place_order branch); cleared once placed or dropped
     draft: Optional[dict]  # the form the conversation fills in: items, customer details, payment mode

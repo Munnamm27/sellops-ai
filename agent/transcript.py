@@ -28,7 +28,7 @@ def usage_of(per_model: dict) -> dict:
     }
 
 
-def record(message: InboundMessage, replies: list, state: dict, usage: dict, order_uuid=None):
+def record(message: InboundMessage, replies: list, state: dict, usage: dict, order_uuid=None, photos=()):
     """Never blocks the reply: a failed save is logged and the customer still gets their answer."""
     draft = state.get("draft") or {}
     body = {
@@ -37,6 +37,7 @@ def record(message: InboundMessage, replies: list, state: dict, usage: dict, ord
         "channel": message.channel,
         "customer": {"text": message.text, "image_url": message.image_url},
         "replies": replies,
+        "reply_images": [p["image"] for p in photos],
         "intent": state.get("intent"),
         "customer_name": draft.get("customer_name"),
         "customer_phone": state.get("known_phone") or draft.get("customer_phone"),

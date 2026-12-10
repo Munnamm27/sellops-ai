@@ -53,7 +53,12 @@ def parse(payload: dict, channel: str) -> List[InboundMessage]:
     return messages
 
 
-async def send(recipient_id: str, text: str) -> None:
+async def send(recipient_id: str, text: Optional[str] = None, image_url: Optional[str] = None) -> None:
+    """A text, or a photo Facebook downloads from image_url."""
+    if image_url:
+        message = {"attachment": {"type": "image", "payload": {"url": image_url, "is_reusable": False}}}
+    else:
+        message = {"text": text}
     if not settings.fb_page_token:
         logger.warning("FB_PAGE_TOKEN is not set; reply to %s dropped", recipient_id)
         return
@@ -62,7 +67,7 @@ async def send(recipient_id: str, text: str) -> None:
             response = await client.post(
                 SEND_API,
                 params={"access_token": settings.fb_page_token},
-                json={"recipient": {"id": recipient_id}, "messaging_type": "RESPONSE", "message": {"text": text}},
+                json={"recipient": {"id": recipient_id}, "messaging_type": "RESPONSE", "message": message},
             )
             response.raise_for_status()
     except httpx.HTTPError:

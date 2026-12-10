@@ -24,8 +24,11 @@ def verify(
 
 
 async def reply_on_messenger(graph, message: InboundMessage):
-    for text in (await agent_client.ask(graph, message)).replies:
+    answer = await agent_client.ask(graph, message)
+    for text in answer.replies:
         await messenger.send(message.sender_id, text)
+    for photo in answer.photos:
+        await messenger.send(message.sender_id, image_url=photo["url"])
 
 
 @webhook_router.post("")
@@ -47,12 +50,13 @@ async def receive(request: Request, background_tasks: BackgroundTasks):
     if payload.get("object") == "playground":
         if not settings.playground_enabled:
             raise HTTPException(status_code=404, detail="Not found")
-        replies, debug = [], []
+        replies, photos, debug = [], [], []
         for message in messenger.parse(payload, "playground"):
             answer = await agent_client.ask(request.app.state.graph, message)
             replies += answer.replies
+            photos += [p["url"] for p in answer.photos]
             debug.append(answer.debug)
-        return {"replies": replies, "debug": debug}
+        return {"replies": replies, "photos": photos, "debug": debug}
 
     if not messenger.valid_signature(body, request.headers.get("X-Hub-Signature-256")):
         raise HTTPException(status_code=403, detail="Invalid signature")

@@ -22,8 +22,9 @@ class Settings(BaseSettings):
     sellops_api_url: str = "http://localhost:8000/api/v1"
     # same value as BOT_SERVICE_SECRET in sellops-backend
     bot_service_secret: Optional[str] = None
-    # customer photos are downloaded only from these hosts (and their subdomains)
-    image_hosts: List[str] = ["fbcdn.net", "fbsbx.com"]
+    # customer photos are downloaded only from these hosts (and their subdomains);
+    # r2.cloudflarestorage.com: photos uploaded in the SellOps test chat
+    image_hosts: List[str] = ["fbcdn.net", "fbsbx.com", "r2.cloudflarestorage.com"]
     # shortcut: dummy checkout page until there is a payment gateway
     payment_link_base: str = "https://pay.example.com/sellops"
 

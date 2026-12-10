@@ -26,7 +26,16 @@ Answer only from the search result below. Prices are in Taka (৳); a regular_pr
 Say whether each option is in stock, never how many.
 If no products were found, say the shop does not seem to have it and ask for a photo or more detail.
 If the search failed, say you cannot check right now and a team member will confirm.
-Never invent products, prices or stock. Never mention ids, similarity or how you searched."""
+Never invent products, prices or stock. Never mention ids, similarity or how you searched.
+Photos of the products found are sent right after your message; never write links."""
+
+MAX_PHOTOS = 3
+
+
+def with_photos(found: list, search: str) -> dict:
+    """Photos go to the customer, not to the LLM: the links are long and it must never write them."""
+    photos = [p.pop("photo", None) for p in found]
+    return {"products": found, "product_search": search, "reply_photos": [p for p in photos if p][:MAX_PHOTOS]}
 
 
 def use(tool, args):
@@ -41,7 +50,7 @@ def find_products(state: ChatState, llm: BaseChatModel):
     if state.get("image_url"):
         found, error = use(find_products_by_photo, {**page, "image_url": state["image_url"]})
         matches = [p for p in found or [] if p["similarity"] >= settings.product_photo_match]
-        return {"products": matches, "product_search": error or "by photo"}
+        return with_photos(matches, error or "by photo")
 
     phrase = llm.invoke([SystemMessage(EXTRACT), *state["messages"][-6:]]).text.strip().strip("\"'.")
     if phrase.upper() == "NONE" and state.get("products"):
@@ -53,7 +62,7 @@ def find_products(state: ChatState, llm: BaseChatModel):
         # names did not match: compare the words with the product photos instead
         found, error = use(find_products_by_description, {**page, "description": query})
         found = [p for p in found or [] if p["similarity"] >= settings.product_text_match]
-    return {"products": found or [], "product_search": error or f"looked for {query or 'everything'}"}
+    return with_photos(found or [], error or f"looked for {query or 'everything'}")
 
 
 def answer_products(state: ChatState, llm: BaseChatModel):

@@ -86,3 +86,20 @@ def test_the_answer_is_written_only_from_the_search_result(sellops):
     assert reply["messages"][0].content == "answer"
     assert '"price": "4500.00"' in seen[0] and "Never invent products" in seen[0]
     assert "cost_price" not in seen[0] and "3000" not in seen[0]
+
+
+def test_photos_of_the_products_found_go_to_the_customer_not_the_llm(sellops):
+    from tests.test_tools import WATCH
+
+    WATCH.update(image="w.png", image_url="https://r2.example/w.png?signed")
+    try:
+        model, seen = llm("smart watch")
+        update = branch.find_products(state(), model)
+        assert update["reply_photos"] == [{"image": "w.png", "url": "https://r2.example/w.png?signed"}]
+        branch.answer_products({**state(), **update}, model)
+        assert "r2.example" not in seen[0]  # the LLM never sees, so never writes, the link
+    finally:
+        del WATCH["image"], WATCH["image_url"]
+
+    # a product without a photo sends none
+    assert branch.find_products(state(), model)["reply_photos"] == []
