@@ -14,7 +14,7 @@ class ChatState(TypedDict):
     # set by the router for the latest message
     intent: Optional[str]
     confidence: Optional[float]
-    router_tier: Optional[str]  # rules, embedding, llm or fallback
+    router_tier: Optional[str]  # photo, llm or fallback
 
     # set by find_products; kept for follow-up questions and for the order
     products: Optional[list]

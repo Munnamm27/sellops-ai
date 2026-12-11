@@ -31,12 +31,9 @@ Bot playground ─────┘        main.py :8001
   - `reply.py`: a plain LLM reply for `small_talk`.
 - `agent/graph/turn.py`: one message, one turn. A thread paused at the summary is resumed with the message; any other starts at the router. It counts the tokens of every LLM call in the turn.
 - `agent/transcript.py`: saves each turn (customer message, replies, tokens and cost from `LLM_INPUT_COST_PER_1M` / `LLM_OUTPUT_COST_PER_1M`) in sellops-backend, where staff read it under Conversations. A failed save never blocks the reply.
-- `agent/router/`: the intent router, the first node for every message. Tiers in order, cheapest first:
-  - `rules.py`: Bangla, Banglish and English keywords; used only when exactly one intent matches. A photo is always `product_query`.
-  - `embedding.py`: compares the message's meaning with `examples.py`; used when the best intent is close enough and clearly ahead.
-  - `classifier.py`: one LLM call, only when both are unsure.
-  - `node.py`: runs the tiers and records `intent`, `confidence` and `router_tier` in the state. If every tier fails, the message goes to `small_talk`. While an order is being taken, small talk and payment talk go to the order ("Mirpur 10", "bkash e pay korbo").
-- `agent/embeddings.py`: the embedding model for the router. OpenAI `text-embedding-3-small` by default, or a local one through `EMBEDDING_BASE_URL`.
+- `agent/router/`: the intent router, the first node for every message. A photo is always `product_query`; every text message is classified by the LLM.
+  - `classifier.py`: one LLM call with the shop's `router.classify` prompt. On a 105-question test set, the LLM alone scored 98% against 89% for the old keyword → embedding → LLM chain.
+  - `node.py`: records `intent`, `confidence` and `router_tier` (`photo`, `llm` or `fallback`) in the state. If the LLM fails, the message goes to `small_talk`. While an order is being taken, small talk and payment talk go to the order ("Mirpur 10", "bkash e pay korbo").
 - `agent/tools/`: the functions the agent uses to act, each a LangChain tool calling the SellOps API as the page's bot user. `page_id` and the photo URL come from the state, never from the LLM.
   - `api.py`: gets and caches the bot token, retries once (reads always; writes only when the request never left), and turns API errors into messages the LLM can act on.
   - `products.py`: `search_products`, `find_products_by_description`, `find_products_by_photo`. Results never include cost prices or exact stock.

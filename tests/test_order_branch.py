@@ -10,9 +10,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from agent.graph.builder import build_graph
 from agent.graph.turn import run_turn
 from agent.nodes import order as branch
-from agent.router.embedding import EmbeddingMatcher
 from shared.messages import InboundMessage
-from tests.conftest import NoMatchEmbeddings
 from tests.test_tools import ORDER, PAGE, sellops  # noqa: F401  (fixture)
 
 DETAILS = "Rahim, 01711-111111, House 1 Road 2, Dhanmondi, Dhaka. bkash e pay korbo"
@@ -25,6 +23,9 @@ FORMS = {
     "address ta House 9 Road 4 hobe": {"address": "House 9 Road 4"},
     "phone 12345, district Gotham": {"customer_phone": "12345", "district": "Gotham"},
 }
+# what the router's LLM says for each message; the details mention paying, so on their own they read as payment
+INTENTS = {"ekta watch nibo": "place_order", DETAILS: "payment",
+           "manush er sathe kotha bolte chai": "handoff", "amar order kothay?": "order_status"}
 CONFIRMS = {"ha thik ache": "YES", "yes": "Yes.", "na thak": "NO",
             "address ta House 9 Road 4 hobe": "CHANGE", "delivery kobe hobe?": "OTHER", "accha": "OTHER"}
 
@@ -40,13 +41,13 @@ def scripted_llm(messages):
     if prompt.startswith("You are the assistant on an online shop's Facebook page, taking an order"):
         return AIMessage("ASK: " + prompt.split("all in one message: ")[1])
     if prompt.startswith("Classify"):
-        return AIMessage("small_talk")
+        return AIMessage(INTENTS.get(last, "small_talk"))
     return AIMessage("plain reply")
 
 
 @pytest.fixture
 def chat(sellops):
-    graph = build_graph(RunnableLambda(scripted_llm), EmbeddingMatcher(NoMatchEmbeddings(), 0.55, 0.05), InMemorySaver())
+    graph = build_graph(RunnableLambda(scripted_llm), InMemorySaver())
 
     def say(text):
         answer = run_turn(graph, InboundMessage(channel="playground", sender_id="cust", text=text, **PAGE))
@@ -66,12 +67,12 @@ def test_an_order_is_collected_summarised_and_placed_only_after_yes(chat, sellop
     asked = chat("ekta watch nibo")
     assert asked.startswith("ASK:") and "their name" in asked and "cash on delivery or pay now" in asked
 
-    # no keyword matches the details; an order in progress claims them
+    # an order in progress claims the details
     summary = chat(DETAILS)
     assert "Smart Watch (Black) x 1 = ৳4,500" in summary
     assert "Delivery (Dhaka): ৳60" in summary and "Total: ৳4,560" in summary
     assert "Payment: Pay now online" in summary and "Rahim, 01711111111" in summary
-    assert chat.state()["router_tier"] == "rules, order in progress"  # "pay" alone would mean payment
+    assert chat.state()["router_tier"] == "llm, order in progress"  # on their own they would be payment
     assert orders_sent(sellops) == 0  # paused, waiting for the customer
     assert chat.debug["waiting_for_yes"] is True
 

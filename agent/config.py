@@ -37,14 +37,6 @@ class Settings(BaseSettings):
     llm_output_cost_per_1m: float = 0.0
     llm_cached_input_cost_per_1m: Optional[float] = None  # unset: cached input costs the full input price
 
-    # router's embedding tier; key falls back to LLM_API_KEY
-    embedding_model: str = "text-embedding-3-small"
-    embedding_base_url: Optional[str] = None
-    embedding_api_key: Optional[str] = None
-    # shortcut: picked by hand; tune both once the router has a labelled evaluation set
-    router_embedding_threshold: float = 0.55
-    router_embedding_margin: float = 0.05
-
     # shortcut: from the dev catalogue (same product ~0.9-1.0 by photo, ~0.27 by words); tune on real chats
     product_photo_match: float = 0.8
     product_text_match: float = 0.22

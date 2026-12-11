@@ -1,4 +1,4 @@
-"""The router node: tries each tier in order and records which one decided."""
+"""The router node: a photo is always a product question; everything else goes to the LLM classifier."""
 
 import logging
 
@@ -6,36 +6,22 @@ from langchain_core.language_models import BaseChatModel
 
 from agent.graph.state import ChatState
 from agent.prompts import prompt
-from agent.router import classifier, rules
-from agent.router.embedding import EmbeddingMatcher
+from agent.router import classifier
 
 logger = logging.getLogger(__name__)
 
 
-def make_router(llm: BaseChatModel, matcher: EmbeddingMatcher):
+def make_router(llm: BaseChatModel):
     def router(state: ChatState):
         if state.get("image_url"):
-            return decided(state, "product_query", 1.0, "rules")
-        text = state["messages"][-1].text
-
-        intent = rules.match(text)
-        if intent:
-            return decided(state, intent, 1.0, "rules")
-
-        try:
-            found = matcher.match(text)
-            if found:
-                return decided(state, found[0], found[1], "embedding")
-        except Exception:
-            logger.exception("Embedding tier failed; asking the LLM")
-
+            return decided(state, "product_query", 1.0, "photo")
         try:
             intent = classifier.classify(llm, state["messages"], prompt(state["page_id"], "router.classify", classifier.SYSTEM))
             if intent:
                 return decided(state, intent, None, "llm")
         except Exception:
-            logger.exception("LLM tier failed")
-        # nothing worked: small talk is the safe branch, it only talks
+            logger.exception("LLM classifier failed")
+        # the LLM failed or gave no intent: small talk is the safe branch, it only talks
         return decided(state, "small_talk", None, "fallback")
 
     return router

@@ -21,14 +21,13 @@ from agent.graph.state import ChatState
 from agent.nodes import existing_orders, faq, handoff, order
 from agent.nodes.products import answer_products, find_products
 from agent.nodes.reply import reply
-from agent.router.embedding import EmbeddingMatcher
 from agent.router.intents import INTENTS
 from agent.router.node import make_router
 
 
-def build_graph(llm: BaseChatModel, matcher: EmbeddingMatcher, checkpointer=None):
+def build_graph(llm: BaseChatModel, checkpointer=None):
     graph = StateGraph(ChatState)
-    graph.add_node("router", make_router(llm, matcher))
+    graph.add_node("router", make_router(llm))
     graph.add_node("find_products", lambda state: find_products(state, llm))
     graph.add_node("answer_products", lambda state: answer_products(state, llm))
     graph.add_edge("find_products", "answer_products")

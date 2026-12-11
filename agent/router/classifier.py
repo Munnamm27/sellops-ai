@@ -1,4 +1,4 @@
-"""Tier 2: ask the LLM. Only reached when the rules and the embeddings are unsure."""
+"""Asks the LLM which intent a text message has. Photos never reach it."""
 
 from typing import List, Optional
 

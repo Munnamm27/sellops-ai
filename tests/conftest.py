@@ -1,7 +1,6 @@
 import os
 
 import pytest
-from langchain_core.embeddings import Embeddings
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableLambda
 
@@ -22,17 +21,10 @@ os.environ.update(
 def fake_model(messages):
     # stands in for the LLM: echoes and counts the customer's messages it was given
     assert isinstance(messages[0], SystemMessage)
+    if messages[0].content.startswith("Classify"):
+        return AIMessage(content="small_talk")
     turns = sum(isinstance(m, HumanMessage) for m in messages)
     return AIMessage(content=f"You said: {messages[-1].content} (message {turns} in this chat)")
-
-
-class NoMatchEmbeddings(Embeddings):
-    # zero vectors: the embedding tier is never sure, so it never decides in service tests
-    def embed_documents(self, texts):
-        return [[0.0, 0.0] for _ in texts]
-
-    def embed_query(self, text):
-        return [0.0, 0.0]
 
 
 @pytest.fixture(autouse=True)
@@ -48,4 +40,3 @@ def no_real_models(monkeypatch):
 
     prompts._load.cache_clear()
     monkeypatch.setattr(main, "get_llm", lambda: RunnableLambda(fake_model))
-    monkeypatch.setattr(main, "get_embedder", NoMatchEmbeddings)
