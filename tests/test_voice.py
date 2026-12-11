@@ -117,3 +117,11 @@ def test_a_voice_note_in_the_playground_is_answered_as_text(gateway, heard):
     answer = gateway.post("/webhook", json=payload(event(attachments=[AUDIO], sender=new_customer()), object="playground")).json()
     assert answer["replies"] == ["You said: earbuds ache? (message 1 in this chat)"]
     assert answer["debug"][0]["heard"] == "earbuds ache?"
+
+
+def test_hint_is_cached_per_shop(monkeypatch):
+    calls = []
+    monkeypatch.setattr(voice.api, "request", lambda page_id, method, path, params: calls.append(page_id) or {"items": [{"name": "Havit SK801BT"}]})
+    assert "Havit SK801BT" in voice.hint("p1") and "Havit SK801BT" in voice.hint("p1")
+    voice.hint("p2")
+    assert calls == ["p1", "p2"]

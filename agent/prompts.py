@@ -12,14 +12,22 @@ logger = logging.getLogger(__name__)
 
 # a prompt changed in SellOps reaches the agent within this many seconds
 PROMPT_SECONDS = 300
+# after a failed fetch, the built-in prompts are used this long before SellOps is asked again
+RETRY_SECONDS = 30
+_down_until: Dict[str, float] = {}
 
 
 def prompt(page_id: str, key: str, default: str) -> str:
     """The shop's text for this step, or the built-in default when SellOps cannot be reached."""
+    now = time.time()
+    if now < _down_until.get(page_id, 0):
+        return default
     try:
-        return _load(page_id, int(time.time() // PROMPT_SECONDS)).get(key) or default
-    except Exception as error:  # failures are not cached: the next call tries again
-        logger.warning("Prompts for page %s not loaded (%s); using the built-in %s", page_id, error, key)
+        return _load(page_id, int(now // PROMPT_SECONDS)).get(key) or default
+    except Exception as error:
+        # not in the LRU: the next window retries. Until then every step of the turn skips the slow failing call
+        _down_until[page_id] = now + RETRY_SECONDS
+        logger.warning("Prompts for page %s not loaded (%s); using the built-in ones for %ss", page_id, error, RETRY_SECONDS)
         return default
 
 

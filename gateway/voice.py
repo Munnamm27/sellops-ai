@@ -3,6 +3,7 @@ storage) and transcribed by OpenAI (TRANSCRIBE_MODEL, whisper-1 by default)."""
 
 import logging
 import re
+import time
 from functools import lru_cache
 from typing import List, Tuple
 
@@ -10,6 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from openai import OpenAI
 
 from agent.config import settings
+from agent.prompts import PROMPT_SECONDS
 from agent.tools.api import api
 from agent.tools.products import download
 from gateway.batcher import merge
@@ -44,10 +46,16 @@ def extension(data: bytes) -> str:
 def hint(page_id: str) -> str:
     """The shop's product names, so brands like Anker or Amazfit are spelled right."""
     try:
-        names = [p["name"] for p in api.request(page_id, "GET", "/products", params={"limit": 50})["items"]]
-    except Exception:
+        names = _names(page_id, int(time.time() // PROMPT_SECONDS))
+    except Exception:  # not cached: the next voice note tries again
         names = []
     return ("A customer of an online shop in Bangladesh, speaking Bangla, Banglish or English. bKash, Nagad, taka. " + ", ".join(names))[:HINT_CHARS]
+
+
+@lru_cache(maxsize=512)
+def _names(page_id: str, window: int) -> List[str]:
+    # cached like the prompts: a new product reaches the hint within PROMPT_SECONDS
+    return [p["name"] for p in api.request(page_id, "GET", "/products", params={"limit": 50})["items"]]
 
 
 def words(text: str) -> str:

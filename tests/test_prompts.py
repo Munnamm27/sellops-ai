@@ -25,6 +25,9 @@ def test_each_shop_gets_its_own_prompt_cached_and_the_default_when_sellops_is_do
     assert calls == [("p1", "GET", "/bot-prompts"), ("p2", "GET", "/bot-prompts"), ("down", "GET", "/bot-prompts")]  # p1 once
 
     assert prompts.prompt("p1", "order.ask", "built-in") == "built-in"  # a key the shop does not have
-    monkeypatch.setattr(prompts.time, "time", lambda: 10**10)  # next cache window: fetched again
+    # a shop whose fetch failed: the rest of the turn uses the built-in prompts without asking again
+    assert prompts.prompt("down", "faq.answer", "built-in") == "built-in" and len(calls) == 3
+    monkeypatch.setattr(prompts.time, "time", lambda: 10**10)  # next cache window: fetched again, "down" retried
     prompts.prompt("p1", "reply", "")
-    assert calls[-1][0] == "p1" and len(calls) == 4
+    prompts.prompt("down", "reply", "")
+    assert calls[3:] == [("p1", "GET", "/bot-prompts"), ("down", "GET", "/bot-prompts")]
