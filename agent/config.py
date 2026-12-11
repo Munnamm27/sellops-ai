@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     # voice notes: transcribed by OpenAI; the key falls back to LLM_API_KEY
     transcribe_model: str = "whisper-1"
     transcribe_api_key: Optional[str] = None
+    # ISO-639-1; left to guess, Whisper often hears Bangla as Hindi or Urdu and writes that script. Empty: auto-detect
+    transcribe_language: Optional[str] = "bn"
     voice_max_bytes: int = 25 * 1024 * 1024  # OpenAI's limit per file
     voice_cost_per_minute: float = 0.0  # USD, to show what each chat costs
 

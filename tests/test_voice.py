@@ -74,6 +74,7 @@ def test_transcribe_sends_the_right_format_and_the_shops_product_names(monkeypat
     assert voice.transcribe("page-1", "https://x.r2.cloudflarestorage.com/v.webm") == ("power bank ache?", 4.5)
     assert sent["file"][0] == "voice.webm" and sent["model"] == "whisper-1" and sent["response_format"] == "verbose_json"
     assert "Anker Zolo Power Bank" in sent["prompt"]
+    assert sent["language"] == "bn"  # never left to guess Hindi or Urdu
 
 
 def test_silence_is_not_mistaken_for_the_hint(monkeypatch):

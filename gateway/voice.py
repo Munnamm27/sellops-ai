@@ -71,6 +71,7 @@ def transcribe(page_id: str, url: str) -> Tuple[str, float]:
         model=settings.transcribe_model,
         file=(f"voice.{extension(data)}", data),
         prompt=spelling,
+        **({"language": settings.transcribe_language} if settings.transcribe_language else {}),
         # only whisper-1 reports the length (what it is billed by) and how likely each stretch is silence
         **({"response_format": "verbose_json"} if whisper else {}),
     )
