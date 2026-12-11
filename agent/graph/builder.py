@@ -11,6 +11,7 @@ router ─┬─ product_query → find_products → answer_products → END
                 ├─ order_status, payment → lookup_orders → answer_orders → END
                 ├─ handoff → hand_off → END (silent from then on)
                 ├─ faq → answer_faq → END
+                ├─ unheard (voice note not transcribed) → ask_to_type → END
                 └─ small_talk → reply → END
 """
 
@@ -20,7 +21,7 @@ from langgraph.graph import END, START, StateGraph
 from agent.graph.state import ChatState
 from agent.nodes import existing_orders, faq, handoff, order
 from agent.nodes.products import answer_products, find_products
-from agent.nodes.reply import reply
+from agent.nodes.reply import ask_to_type, reply
 from agent.router.intents import INTENTS
 from agent.router.node import make_router
 
@@ -71,7 +72,10 @@ def build_graph(llm: BaseChatModel, checkpointer=None):
         "order_status": "lookup_orders",
         "payment": "lookup_orders",
         "faq": "answer_faq",
+        "unheard": "ask_to_type",  # not an LLM intent: the router picks it for a voice note it could not transcribe
     }
+    graph.add_node("ask_to_type", ask_to_type)
+    graph.add_edge("ask_to_type", END)
 
     for intent in INTENTS:
         if intent not in branches:

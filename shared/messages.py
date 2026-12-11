@@ -5,6 +5,10 @@ from typing import List, Literal, Optional
 from pydantic import BaseModel
 
 
+# the text of a voice note that could not be transcribed; a turn with nothing else gets a fixed "please type" reply
+UNHEARD = "(a voice message that could not be heard)"
+
+
 class InboundMessage(BaseModel):
     """One customer message, in the same shape whichever channel it came from."""
 
@@ -14,6 +18,9 @@ class InboundMessage(BaseModel):
     text: Optional[str] = None
     image_url: Optional[str] = None
     message_id: Optional[str] = None  # Facebook's "mid": the same id twice is a redelivery
+    audio_url: Optional[str] = None  # a voice note, until gateway.voice turns it into text
+    voice: bool = False  # text is (partly) the transcript of voice notes
+    voice_seconds: float = 0.0  # how much audio was transcribed, for the turn's cost
 
 
 class AgentReply(BaseModel):

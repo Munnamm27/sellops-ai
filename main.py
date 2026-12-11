@@ -19,7 +19,7 @@ async def lifespan(app: FastAPI):
     with postgres_checkpointer() as checkpointer:
         graph = app.state.graph = build_graph(get_llm(), checkpointer)
         app.state.batcher = Batcher(
-            lambda message: reply_on_messenger(graph, message), settings.message_quiet_seconds, settings.message_max_wait_seconds
+            lambda burst: reply_on_messenger(graph, burst), settings.message_quiet_seconds, settings.message_max_wait_seconds
         )
         yield
         await app.state.batcher.drain()  # answer the bursts still waiting before the database closes

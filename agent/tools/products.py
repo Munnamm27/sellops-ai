@@ -70,13 +70,17 @@ def find_products_by_photo(
 
 
 def download_photo(url: str) -> bytes:
-    """Only from Messenger's own image hosts, following at most 3 redirects, each checked."""
+    return download(url, MAX_PHOTO_BYTES, "photo")
+
+
+def download(url: str, max_bytes: int, what: str) -> bytes:
+    """A customer's file (photo, voice note), only from Messenger's own hosts, following at most 3 redirects, each checked."""
     for _ in range(4):
         host = urlparse(url).hostname or ""
         if urlparse(url).scheme != "https" or not any(
             host == allowed or host.endswith("." + allowed) for allowed in settings.image_hosts
         ):
-            raise ToolException("That photo link is not from Messenger.")
+            raise ToolException(f"That {what} link is not from Messenger.")
         try:
             with photos.stream("GET", url) as response:
                 if response.is_redirect:
@@ -86,9 +90,9 @@ def download_photo(url: str) -> bytes:
                 data = bytearray()
                 for chunk in response.iter_bytes():
                     data += chunk
-                    if len(data) > MAX_PHOTO_BYTES:
-                        raise ToolException("The photo is too large.")
+                    if len(data) > max_bytes:
+                        raise ToolException(f"The {what} is too large.")
                 return bytes(data)
         except httpx.HTTPError:
-            raise ToolException("Could not download the photo.")
-    raise ToolException("Could not download the photo.")
+            raise ToolException(f"Could not download the {what}.")
+    raise ToolException(f"Could not download the {what}.")

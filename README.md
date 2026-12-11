@@ -19,6 +19,7 @@ Bot playground ─────┘        main.py :8001
 
 - `gateway/webhook.py`: one `POST /webhook` for both channels. Facebook sends `"object": "page"`, which must be signed; the playground sends `"object": "playground"` and gets its replies back in the response.
 - `gateway/messenger.py`: verifies the signature, parses events, and sends replies and the "typing…" signal.
+- `gateway/voice.py`: voice notes (Messenger audio attachments, or the test chat's recordings) are downloaded from Messenger's hosts only and transcribed by OpenAI (`TRANSCRIBE_MODEL`, whisper-1), with the shop's product names as a spelling hint. The transcript replaces the voice note in the burst, so the agent sees text. One that cannot be heard is never guessed: alone, it gets a fixed "please type" reply. Conversations mark the message as voice, and the turn's cost includes the transcription (`VOICE_COST_PER_MINUTE`).
 - `gateway/batcher.py`: customers often split one question over quick messages. Each chat's messages wait until it has been quiet for `MESSAGE_QUIET_SECONDS` (3), at most `MESSAGE_MAX_WAIT_SECONDS` (10) after the first, then go to the agent as one message, one line each. A chat never runs two turns at once; Facebook redeliveries are dropped. All messages in one playground request are one burst. Kept in memory: one server process only.
 - `gateway/agent_client.py`: the only call from the gateway into the agent: runs one graph turn off the event loop. If it fails, the customer gets a fallback reply.
 - `agent/graph/state.py`: the conversation state.

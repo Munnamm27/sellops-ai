@@ -54,5 +54,6 @@ def run_turn(graph, message: InboundMessage) -> AgentReply:
             "confirmation": state.get("confirmation") if paused else None,
             "waiting_for_yes": bool(after.interrupts),
             "handed_off": bool(state.get("handoff")),
+            "heard": message.text if message.voice else None,  # what the voice notes were transcribed as
         },
     )

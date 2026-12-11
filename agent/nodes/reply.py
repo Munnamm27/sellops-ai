@@ -1,7 +1,7 @@
 """A plain LLM reply. Stands in for every intent until the router and its subgraphs exist."""
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import SystemMessage
+from langchain_core.messages import AIMessage, SystemMessage
 
 from agent.graph.state import ChatState
 from agent.prompts import prompt
@@ -18,3 +18,11 @@ HISTORY = 20
 def reply(state: ChatState, llm: BaseChatModel):
     answer = llm.invoke([SystemMessage(prompt(state["page_id"], "reply", SYSTEM)), *state["messages"][-HISTORY:]])
     return {"messages": [answer]}
+
+
+CANT_HEAR = "দুঃখিত, ভয়েস মেসেজটি শুনতে পারিনি। অনুগ্রহ করে লিখে পাঠান। (Sorry, I couldn't hear the voice message. Please type it.)"
+
+
+def ask_to_type(state: ChatState):
+    """A voice note that could not be transcribed: a fixed reply, so nothing is guessed."""
+    return {"messages": [AIMessage(CANT_HEAR)]}

@@ -1,12 +1,12 @@
 import hmac
 import json
+from typing import List
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 
 from agent.config import settings
-from gateway import agent_client, messenger
-from gateway.batcher import merge
+from gateway import agent_client, messenger, voice
 from shared.messages import InboundMessage
 
 webhook_router = APIRouter(prefix="/webhook", tags=["webhook"])
@@ -24,7 +24,8 @@ def verify(
     raise HTTPException(status_code=403, detail="Verification failed")
 
 
-async def reply_on_messenger(graph, message: InboundMessage):
+async def reply_on_messenger(graph, burst: List[InboundMessage]):
+    message = await voice.prepare(burst)
     answer = await agent_client.ask(graph, message)
     for text in answer.replies:
         await messenger.send(message.sender_id, text)
@@ -58,7 +59,7 @@ async def receive(request: Request, background_tasks: BackgroundTasks):
             bursts.setdefault((message.page_id, message.sender_id), []).append(message)
         for key, burst in bursts.items():
             async with request.app.state.batcher.turn(key):
-                answer = await agent_client.ask(request.app.state.graph, merge(burst))
+                answer = await agent_client.ask(request.app.state.graph, await voice.prepare(burst))
             replies += answer.replies
             photos += [p["url"] for p in answer.photos]
             debug.append(answer.debug)

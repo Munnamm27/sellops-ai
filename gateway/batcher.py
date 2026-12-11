@@ -1,6 +1,6 @@
 """Customers often send one thought as several quick messages ("hi" / "watch ta" / "dam koto?").
 
-The batcher waits until a chat goes quiet, then hands the burst to the agent as one message, and never
+The batcher waits until a chat goes quiet, then hands the burst over to be answered as one message, and never
 runs two turns of the same chat at once (they would overwrite each other's saved state).
 
 shortcut: the waiting messages live in this process's memory; with more than one server process or
@@ -26,11 +26,18 @@ def merge(messages: List[InboundMessage]) -> InboundMessage:
     texts = [m.text for m in messages if m.text]
     photos = [m.image_url for m in messages if m.image_url]
     # shortcut: the agent looks at one photo per turn; the newest wins if a burst has several
-    return messages[-1].model_copy(update={"text": "\n".join(texts) or None, "image_url": photos[-1] if photos else None})
+    return messages[-1].model_copy(
+        update={
+            "text": "\n".join(texts) or None,
+            "image_url": photos[-1] if photos else None,
+            "voice": any(m.voice for m in messages),
+            "voice_seconds": sum(m.voice_seconds for m in messages),
+        }
+    )
 
 
 class Batcher:
-    def __init__(self, handle: Callable[[InboundMessage], Awaitable[None]], quiet: float, max_wait: float):
+    def __init__(self, handle: Callable[[List[InboundMessage]], Awaitable[None]], quiet: float, max_wait: float):
         self.handle, self.quiet, self.max_wait = handle, quiet, max_wait
         self.waiting: Dict[Key, List[InboundMessage]] = {}
         self.first_at: Dict[Key, float] = {}
@@ -93,6 +100,6 @@ class Batcher:
         burst = self.waiting.pop(key)
         async with self.turn(key):
             try:
-                await self.handle(merge(burst))
+                await self.handle(burst)
             except Exception:
                 logger.exception("Could not answer %s", key)

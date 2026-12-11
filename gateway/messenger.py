@@ -39,7 +39,13 @@ def parse(payload: dict, channel: str) -> List[InboundMessage]:
                 for a in message.get("attachments") or []
                 if a.get("type") == "image" and (a.get("payload") or {}).get("url")
             ]
-            if not message.get("text") and not images:
+            # voice notes arrive as audio attachments (Messenger records mp4)
+            audio = [
+                a["payload"]["url"]
+                for a in message.get("attachments") or []
+                if a.get("type") == "audio" and (a.get("payload") or {}).get("url")
+            ]
+            if not message.get("text") and not images and not audio:
                 continue
             messages.append(
                 InboundMessage(
@@ -49,6 +55,7 @@ def parse(payload: dict, channel: str) -> List[InboundMessage]:
                     text=message.get("text"),
                     image_url=images[0] if images else None,
                     message_id=message.get("mid"),
+                    audio_url=audio[0] if audio else None,
                 )
             )
     return messages

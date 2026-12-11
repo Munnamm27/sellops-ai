@@ -28,6 +28,15 @@ def usage_of(per_model: dict) -> dict:
     }
 
 
+def with_voice(usage: dict, message: InboundMessage) -> dict:
+    """Adds the turn's transcription to its usage: billed per minute of audio."""
+    if not message.voice:
+        return usage
+    model = ", ".join(m for m in (usage["model"], settings.transcribe_model) if m)[:100]
+    cost = round(usage["cost"] + message.voice_seconds / 60 * settings.voice_cost_per_minute, 6)
+    return {**usage, "model": model, "cost": cost}
+
+
 def record(message: InboundMessage, replies: list, state: dict, usage: dict, order_uuid=None, photos=()):
     """Never blocks the reply: a failed save is logged and the customer still gets their answer."""
     draft = state.get("draft") or {}
@@ -35,13 +44,13 @@ def record(message: InboundMessage, replies: list, state: dict, usage: dict, ord
         "page_id": message.page_id,
         "sender_id": message.sender_id,
         "channel": message.channel,
-        "customer": {"text": message.text, "image_url": message.image_url},
+        "customer": {"text": message.text, "image_url": message.image_url, "voice": message.voice},
         "replies": replies,
         "reply_images": [p["image"] for p in photos],
         "intent": state.get("intent"),
         "customer_name": draft.get("customer_name"),
         "customer_phone": state.get("known_phone") or draft.get("customer_phone"),
-        "usage": usage,
+        "usage": with_voice(usage, message),
         "order_uuid": order_uuid,  # set when this turn placed an order
     }
     try:

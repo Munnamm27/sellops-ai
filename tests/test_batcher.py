@@ -16,7 +16,8 @@ class Agent:
     def __init__(self, seconds=0.0):
         self.seconds, self.turns, self.running, self.overlapped = seconds, [], set(), False
 
-    async def __call__(self, message):
+    async def __call__(self, burst):
+        message = merge(burst)
         key = message.sender_id
         self.overlapped |= key in self.running
         self.running.add(key)
