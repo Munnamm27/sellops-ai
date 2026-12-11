@@ -63,6 +63,27 @@ def orders_sent(sellops):
     return sellops.calls.count(("POST", "/orders"))
 
 
+def test_forgetting_a_chat_drops_its_memory_and_the_waiting_summary_but_keeps_old_checkpoints(chat, sellops):
+    from agent.graph.turn import forget
+
+    chat("ekta watch nibo")
+    chat(DETAILS)
+    assert chat.debug["waiting_for_yes"] is True
+    thread = {"configurable": {"thread_id": f"{PAGE['page_id']}:cust"}}
+    kept = len(list(chat.graph.get_state_history(thread)))
+
+    forget(chat.graph, PAGE["page_id"], "cust")
+    state = chat.graph.get_state(thread)
+    assert state.values["messages"] == [] and state.values["draft"] is None and not state.interrupts
+    assert len(list(chat.graph.get_state_history(thread))) == kept + 1  # nothing deleted, a blank one on top
+
+    # "yes" is no longer an answer to the old summary: no order is placed
+    assert chat("ha thik ache") == "plain reply"
+    assert chat.debug["route"] == "router" and orders_sent(sellops) == 0
+    assert [type(m).__name__ for m in chat.state()["messages"]] == ["HumanMessage", "AIMessage"]
+    forget(chat.graph, PAGE["page_id"], "nobody")  # a customer the bot never met: nothing to do
+
+
 def test_an_order_is_collected_summarised_and_placed_only_after_yes(chat, sellops):
     asked = chat("ekta watch nibo")
     assert asked.startswith("ASK:") and "their name" in asked and "cash on delivery or pay now" in asked

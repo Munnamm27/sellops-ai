@@ -11,6 +11,7 @@ from agent.graph.builder import build_graph
 from agent.graph.checkpointer import postgres_checkpointer
 from agent.llm import get_llm
 from gateway.batcher import Batcher
+from gateway.threads import threads_router
 from gateway.webhook import reply_on_messenger, webhook_router
 
 
@@ -44,3 +45,4 @@ def health_check():
 
 
 app.include_router(webhook_router)
+app.include_router(threads_router)

@@ -5,12 +5,25 @@ any other thread starts a new turn from check_handoff.
 """
 
 from langchain_core.callbacks import UsageMetadataCallbackHandler
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage
+from langgraph.graph.message import REMOVE_ALL_MESSAGES
 from langgraph.types import Command
 
 from agent import transcript
 from agent.graph.checkpointer import thread_id
+from agent.graph.state import ChatState
 from shared.messages import AgentReply, InboundMessage
+
+
+def forget(graph, page_id: str, sender_id: str) -> None:
+    """Starts the customer's chat over: a blank checkpoint on top, the old ones kept (we never hard delete).
+    Drops the messages, the order being taken and a pending "yes?"; keeps a handoff, so staff are not talked over."""
+    thread = {"configurable": {"thread_id": thread_id(page_id, sender_id)}}
+    if not graph.get_state(thread).values:
+        return
+    blank = {field: None for field in ChatState.__annotations__ if field not in ("messages", "page_id", "sender_id", "handoff")}
+    # as drop_order, which ends the turn: the paused order summary is no longer waiting
+    graph.update_state(thread, {**blank, "messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES)]}, as_node="drop_order")
 
 
 def run_turn(graph, message: InboundMessage) -> AgentReply:

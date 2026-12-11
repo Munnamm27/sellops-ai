@@ -162,6 +162,17 @@ def test_each_customer_has_their_own_thread_that_survives_a_restart(gateway):
         assert playground(restarted, "order korbo", ali) == {"replies": ["You said: order korbo (message 3 in this chat)"]}
 
 
+def test_the_backend_can_make_the_agent_forget_a_chat_on_postgres(monkeypatch, gateway):
+    monkeypatch.setattr(settings, "bot_service_secret", "s" * 32)
+    ali = new_customer()
+    playground(gateway, "hi", ali)
+    thread = {"page_id": "page-1", "sender_id": ali}
+    assert gateway.post("/threads/forget", json=thread).status_code == 401
+    assert gateway.post("/threads/forget", json=thread, headers={"X-Bot-Secret": "wrong"}).status_code == 401
+    assert gateway.post("/threads/forget", json=thread, headers={"X-Bot-Secret": "s" * 32}).json() == {"status": "forgotten"}
+    assert playground(gateway, "hello again", ali) == {"replies": ["You said: hello again (message 1 in this chat)"]}
+
+
 def test_customer_gets_a_fallback_when_the_agent_fails(monkeypatch, gateway):
     def broken(graph, message):
         raise RuntimeError("LLM down")
