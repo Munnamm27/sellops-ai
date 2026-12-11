@@ -13,6 +13,7 @@ class InboundMessage(BaseModel):
     sender_id: str
     text: Optional[str] = None
     image_url: Optional[str] = None
+    message_id: Optional[str] = None  # Facebook's "mid": the same id twice is a redelivery
 
 
 class AgentReply(BaseModel):

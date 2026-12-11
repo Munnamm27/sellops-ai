@@ -48,9 +48,25 @@ def parse(payload: dict, channel: str) -> List[InboundMessage]:
                     sender_id=str(sender),
                     text=message.get("text"),
                     image_url=images[0] if images else None,
+                    message_id=message.get("mid"),
                 )
             )
     return messages
+
+
+async def show_typing(recipient_id: str) -> None:
+    """Marks the customer's messages seen and shows "typing…" while the agent waits and thinks."""
+    if not settings.fb_page_token:
+        return
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            for action in ("mark_seen", "typing_on"):
+                response = await client.post(
+                    SEND_API, params={"access_token": settings.fb_page_token}, json={"recipient": {"id": recipient_id}, "sender_action": action}
+                )
+                response.raise_for_status()
+    except httpx.HTTPError:
+        logger.warning("Could not show typing to %s", recipient_id)
 
 
 async def send(recipient_id: str, text: Optional[str] = None, image_url: Optional[str] = None) -> None:

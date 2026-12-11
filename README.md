@@ -18,7 +18,8 @@ Bot playground ─────┘        main.py :8001
 | `shared/` | the channel-neutral message (`InboundMessage`) and the agent's answer (`AgentReply`) |
 
 - `gateway/webhook.py`: one `POST /webhook` for both channels. Facebook sends `"object": "page"`, which must be signed; the playground sends `"object": "playground"` and gets its replies back in the response.
-- `gateway/messenger.py`: verifies the signature, parses events, and sends replies.
+- `gateway/messenger.py`: verifies the signature, parses events, and sends replies and the "typing…" signal.
+- `gateway/batcher.py`: customers often split one question over quick messages. Each chat's messages wait until it has been quiet for `MESSAGE_QUIET_SECONDS` (3), at most `MESSAGE_MAX_WAIT_SECONDS` (10) after the first, then go to the agent as one message, one line each. A chat never runs two turns at once; Facebook redeliveries are dropped. All messages in one playground request are one burst. Kept in memory: one server process only.
 - `gateway/agent_client.py`: the only call from the gateway into the agent: runs one graph turn off the event loop. If it fails, the customer gets a fallback reply.
 - `agent/graph/state.py`: the conversation state.
 - `agent/graph/checkpointer.py`: persistence. LangGraph saves the state after every node in Postgres (`sellops_ai`), one thread per page and customer (`{page_id}:{sender_id}`), so a conversation survives restarts.

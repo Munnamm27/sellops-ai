@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     llm_output_cost_per_1m: float = 0.0
     llm_cached_input_cost_per_1m: Optional[float] = None  # unset: cached input costs the full input price
 
+    # a burst of messages is answered once the customer is quiet this long, at most max_wait after its first message
+    message_quiet_seconds: float = 3.0
+    message_max_wait_seconds: float = 10.0
+
     # shortcut: from the dev catalogue (same product ~0.9-1.0 by photo, ~0.27 by words); tune on real chats
     product_photo_match: float = 0.8
     product_text_match: float = 0.22

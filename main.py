@@ -10,14 +10,19 @@ from agent.config import settings
 from agent.graph.builder import build_graph
 from agent.graph.checkpointer import postgres_checkpointer
 from agent.llm import get_llm
-from gateway.webhook import webhook_router
+from gateway.batcher import Batcher
+from gateway.webhook import reply_on_messenger, webhook_router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     with postgres_checkpointer() as checkpointer:
-        app.state.graph = build_graph(get_llm(), checkpointer)
+        graph = app.state.graph = build_graph(get_llm(), checkpointer)
+        app.state.batcher = Batcher(
+            lambda message: reply_on_messenger(graph, message), settings.message_quiet_seconds, settings.message_max_wait_seconds
+        )
         yield
+        await app.state.batcher.drain()  # answer the bursts still waiting before the database closes
 
 
 # uvicorn only sets up its own loggers; this shows the router's decisions too

@@ -15,6 +15,8 @@ os.environ.update(
     # same Postgres server as dev (password from .env), separate database
     POSTGRES_DB="sellops_ai_test",
     DATABASE_URL="",
+    # bursts are answered at once in tests; test_batcher covers the waiting
+    MESSAGE_QUIET_SECONDS="0",
 )
 
 

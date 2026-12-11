@@ -6,6 +6,7 @@ from fastapi.responses import PlainTextResponse
 
 from agent.config import settings
 from gateway import agent_client, messenger
+from gateway.batcher import merge
 from shared.messages import InboundMessage
 
 webhook_router = APIRouter(prefix="/webhook", tags=["webhook"])
@@ -51,8 +52,13 @@ async def receive(request: Request, background_tasks: BackgroundTasks):
         if not settings.playground_enabled:
             raise HTTPException(status_code=404, detail="Not found")
         replies, photos, debug = [], [], []
+        # the messages of one request are one burst per customer, answered together like on Messenger
+        bursts = {}
         for message in messenger.parse(payload, "playground"):
-            answer = await agent_client.ask(request.app.state.graph, message)
+            bursts.setdefault((message.page_id, message.sender_id), []).append(message)
+        for key, burst in bursts.items():
+            async with request.app.state.batcher.turn(key):
+                answer = await agent_client.ask(request.app.state.graph, merge(burst))
             replies += answer.replies
             photos += [p["url"] for p in answer.photos]
             debug.append(answer.debug)
@@ -61,7 +67,8 @@ async def receive(request: Request, background_tasks: BackgroundTasks):
     if not messenger.valid_signature(body, request.headers.get("X-Hub-Signature-256")):
         raise HTTPException(status_code=403, detail="Invalid signature")
     if payload.get("object") == "page":
-        # Facebook retries if we take more than a few seconds, so answer first
+        # Facebook retries if we take more than a few seconds: queue the message and answer at once
         for message in messenger.parse(payload, "messenger"):
-            background_tasks.add_task(reply_on_messenger, request.app.state.graph, message)
+            if request.app.state.batcher.add(message):
+                background_tasks.add_task(messenger.show_typing, message.sender_id)
     return {"status": "received"}

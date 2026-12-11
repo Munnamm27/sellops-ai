@@ -42,6 +42,11 @@ def gateway():
         yield client
 
 
+def answered(gateway):
+    """Waits until the queued Messenger messages have been answered."""
+    gateway.portal.call(gateway.app.state.batcher.drain)
+
+
 def playground(gateway, text, sender):
     return {"replies": gateway.post("/webhook", json=payload(event(text, sender), object="playground")).json()["replies"]}
 
@@ -75,6 +80,7 @@ def test_messenger_message_is_answered_through_the_send_api(monkeypatch, gateway
     customer = new_customer()
     response = gateway.post("/webhook", **signed(payload(event("ami ekta watch chai", customer))))
     assert response.json() == {"status": "received"}
+    answered(gateway)
     assert sent == [(customer, "You said: ami ekta watch chai (message 1 in this chat)")]
 
 
@@ -92,6 +98,7 @@ def test_product_photos_follow_the_reply_on_messenger_and_in_the_playground(monk
     monkeypatch.setattr(agent_client, "ask", answer)
     monkeypatch.setattr(webhook.messenger, "send", fake_send)
     gateway.post("/webhook", **signed(payload(event("watch ache?"))))
+    answered(gateway)
     assert sent == [("Ache, ৳4,500", None), (None, "https://r2/a.png")]
 
     shown = gateway.post("/webhook", json=payload(event("watch ache?"), object="playground")).json()
@@ -204,3 +211,21 @@ def test_cached_input_is_priced_at_the_cached_rate(monkeypatch):
 def test_a_failed_save_never_costs_the_customer_their_reply(gateway):
     # the autouse fixture makes the SellOps API answer 503, so the save fails
     assert playground(gateway, "Hi", new_customer())["replies"][0].startswith("You said: Hi")
+
+
+def test_quick_messages_get_one_reply_on_messenger_and_in_the_playground(monkeypatch, gateway):
+    sent = []
+
+    async def fake_send(recipient, text=None, image_url=None):
+        sent.append(text)
+
+    monkeypatch.setattr(webhook.messenger, "send", fake_send)
+    customer = new_customer()
+    gateway.post("/webhook", **signed(payload(event("watch ta", customer, mid="m.1"))))
+    gateway.post("/webhook", **signed(payload(event("watch ta", customer, mid="m.1"))))  # Facebook redelivered it
+    answered(gateway)
+    assert sent == ["You said: watch ta (message 1 in this chat)"]
+
+    other = new_customer()
+    burst = payload(event("hi", other), event("dam koto?", other), object="playground")
+    assert gateway.post("/webhook", json=burst).json()["replies"] == ["You said: hi\ndam koto? (message 1 in this chat)"]
