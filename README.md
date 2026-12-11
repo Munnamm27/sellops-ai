@@ -58,6 +58,8 @@ docker exec projects-postgres-1 psql -U postgres -c 'CREATE DATABASE sellops_ai_
 .venv/bin/pytest
 ```
 
+Or with Docker: `docker compose up -d --build`. Postgres and sellops-backend are reached on the host (`host.docker.internal`, backend on port 8000), and the `sellops_ai` database is created on start. Run a single worker: the message batcher lives in the process's memory.
+
 Try it without Facebook:
 
 ```bash

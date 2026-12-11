@@ -1,0 +1,14 @@
+services:
+  ai:
+    container_name: sellops_ai
+    build: .
+    env_file: .env
+    environment:
+      # Postgres and sellops-backend run outside this compose file, published on the host
+      POSTGRES_HOST: host.docker.internal
+      SELLOPS_API_URL: http://host.docker.internal:8000/api/v1
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8001:8001"
+    restart: unless-stopped
