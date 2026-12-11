@@ -21,6 +21,7 @@ class InboundMessage(BaseModel):
     audio_url: Optional[str] = None  # a voice note, until gateway.voice turns it into text
     voice: bool = False  # text is (partly) the transcript of voice notes
     voice_seconds: float = 0.0  # how much audio was transcribed, for the turn's cost
+    profile_name: Optional[str] = None  # the name on the customer's Facebook profile (Messenger only)
 
 
 class AgentReply(BaseModel):

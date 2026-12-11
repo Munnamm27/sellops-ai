@@ -40,6 +40,12 @@ def no_real_models(monkeypatch):
 
     # no test reaches a real SellOps API; tests that need one use the fake in test_tools
     monkeypatch.setattr(api.api, "http", httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(503))))
+    # nor Facebook, even with a real FB_PAGE_TOKEN in .env
+    from agent.config import settings
+    from gateway import messenger
+
+    monkeypatch.setattr(settings, "fb_page_token", None)
+    messenger._profile_names.clear()
 
     prompts._load.cache_clear()
     prompts._down_until.clear()

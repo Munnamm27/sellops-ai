@@ -3,7 +3,7 @@
 import hashlib
 import hmac
 import logging
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 import httpx
 
@@ -59,6 +59,33 @@ def parse(payload: dict, channel: str) -> List[InboundMessage]:
                 )
             )
     return messages
+
+
+GRAPH_API = "https://graph.facebook.com/v21.0"
+# shortcut: in memory and never expires, one Graph call per customer per process; move to the backend if it grows large
+_profile_names: Dict[str, Optional[str]] = {}
+
+
+async def profile_name(sender_id: str) -> Optional[str]:
+    """The customer's Facebook name, or None. Read from the Page's conversation with them: the profile
+    endpoint needs a permission this token lacks, the conversation needs only pages_messaging."""
+    if sender_id in _profile_names or not settings.fb_page_token:
+        return _profile_names.get(sender_id)
+    name = None
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            response = await client.get(
+                f"{GRAPH_API}/me/conversations",
+                params={"user_id": sender_id, "platform": "messenger", "fields": "participants", "access_token": settings.fb_page_token},
+            )
+            response.raise_for_status()
+            people = [p for c in response.json().get("data") or [] for p in (c.get("participants") or {}).get("data") or []]
+            name = next((p.get("name") for p in people if p.get("id") == sender_id), None)
+            name = name[:100] if name else None
+    except (httpx.HTTPError, ValueError):
+        logger.warning("Could not read the Facebook name of %s", sender_id)
+    _profile_names[sender_id] = name  # a refusal is remembered too, so it is not asked on every message
+    return name
 
 
 async def show_typing(recipient_id: str) -> None:

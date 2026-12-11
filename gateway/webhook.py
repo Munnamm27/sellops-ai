@@ -26,6 +26,7 @@ def verify(
 
 async def reply_on_messenger(graph, burst: List[InboundMessage]):
     message = await voice.prepare(burst)
+    message = message.model_copy(update={"profile_name": await messenger.profile_name(message.sender_id)})
     answer = await agent_client.ask(graph, message)
     for text in answer.replies:
         await messenger.send(message.sender_id, text)

@@ -50,6 +50,7 @@ def record(message: InboundMessage, replies: list, state: dict, usage: dict, ord
         "intent": state.get("intent"),
         "customer_name": draft.get("customer_name"),
         "customer_phone": state.get("known_phone") or draft.get("customer_phone"),
+        "profile_name": message.profile_name,
         "usage": with_voice(usage, message),
         "order_uuid": order_uuid,  # set when this turn placed an order
     }

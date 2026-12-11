@@ -84,6 +84,32 @@ def test_messenger_message_is_answered_through_the_send_api(monkeypatch, gateway
     assert sent == [(customer, "You said: ami ekta watch chai (message 1 in this chat)")]
 
 
+def test_the_customers_facebook_name_is_asked_once_and_a_refusal_is_not_an_error(monkeypatch):
+    import asyncio
+
+    import httpx
+
+    asked = []
+
+    def facebook(request):
+        user = request.url.params["user_id"]
+        asked.append(user)
+        if user == "stranger":
+            return httpx.Response(400, json={"error": {"message": "missing permission"}})
+        people = [{"name": "Sellops Gadgets", "id": "page-1"}, {"name": "Rahim Uddin", "id": user}]
+        return httpx.Response(200, json={"data": [{"participants": {"data": people}, "id": "t_1"}]})
+
+    real_client = httpx.AsyncClient
+    monkeypatch.setattr(messenger.httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(facebook), **kw))
+    monkeypatch.setattr(settings, "fb_page_token", "page-token")
+
+    async def run():
+        return [await messenger.profile_name(s) for s in ("cust-1", "cust-1", "stranger", "stranger")]
+
+    assert asyncio.run(run()) == ["Rahim Uddin", "Rahim Uddin", None, None]
+    assert asked == ["cust-1", "stranger"]  # once each
+
+
 def test_product_photos_follow_the_reply_on_messenger_and_in_the_playground(monkeypatch, gateway):
     from shared.messages import AgentReply
 
@@ -192,6 +218,7 @@ def test_every_turn_is_saved_with_what_its_llm_calls_cost(monkeypatch):
     assert path == "/conversations/turns"
     assert first["customer"] == {"text": "Hi", "image_url": None, "voice": False} and first["channel"] == "playground"
     assert first["replies"][0].startswith("You said: Hi") and first["intent"] == "small_talk"
+    assert first["profile_name"] is None  # the test chat has no Facebook profile
     # both calls of the turn are counted
     assert first["usage"] == {"model": "fake-model", "input_tokens": 2000, "output_tokens": 100, "cost": 0.0007}
 
