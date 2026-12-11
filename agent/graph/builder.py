@@ -10,6 +10,7 @@ router ─┬─ product_query → find_products → answer_products → END
                 │        ├─ CHANGE → extract_slots    └─ OTHER → router
                 ├─ order_status, payment → lookup_orders → answer_orders → END
                 ├─ handoff → hand_off → END (silent from then on)
+                ├─ faq → answer_faq → END
                 └─ small_talk → reply → END
 """
 
@@ -17,7 +18,7 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.graph import END, START, StateGraph
 
 from agent.graph.state import ChatState
-from agent.nodes import existing_orders, handoff, order
+from agent.nodes import existing_orders, faq, handoff, order
 from agent.nodes.products import answer_products, find_products
 from agent.nodes.reply import reply
 from agent.router.embedding import EmbeddingMatcher
@@ -61,12 +62,16 @@ def build_graph(llm: BaseChatModel, matcher: EmbeddingMatcher, checkpointer=None
     graph.add_conditional_edges("check_handoff", handoff.after_check, ["router", END])
     graph.add_edge("hand_off", END)
 
+    graph.add_node("answer_faq", lambda state: faq.answer_faq(state, llm))
+    graph.add_edge("answer_faq", END)
+
     branches = {
         "handoff": "hand_off",
         "product_query": "find_products",
         "place_order": "extract_slots",
         "order_status": "lookup_orders",
         "payment": "lookup_orders",
+        "faq": "answer_faq",
     }
 
     for intent in INTENTS:

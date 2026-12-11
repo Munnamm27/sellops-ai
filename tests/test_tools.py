@@ -36,6 +36,9 @@ ORDER = {
 }
 
 
+FAQS = [{"uuid": "f1", "question": "Delivery koto din lage?", "answer": "Dhaka-y 1-2 din, baire 3-5 din.", "created_at": "x"}]
+
+
 class FakeSellOps:
     """Answers like sellops-backend. Tests change `fail` to make it misbehave."""
 
@@ -85,6 +88,8 @@ class FakeSellOps:
             return httpx.Response(200, json=[{"product": WATCH, "similarity": 0.27}, {"product": EARBUDS, "similarity": 0.15}])
         if key == ("POST", "/products/search/image"):
             return httpx.Response(200, json=[{"product": WATCH, "similarity": 0.93}])
+        if key == ("GET", "/faqs"):
+            return httpx.Response(200, json=FAQS)
         if key == ("GET", "/delivery-charges"):
             return httpx.Response(200, json={
                 "default_charge": "120.00",
@@ -113,7 +118,7 @@ def sellops(monkeypatch):
     fresh = api_module.SellOpsAPI()
     fresh.http = httpx.Client(transport=httpx.MockTransport(fake))
     monkeypatch.setattr(api_module, "api", fresh)
-    for module in ("agent.tools.products", "agent.tools.orders", "agent.tools.handoff", "agent.transcript"):
+    for module in ("agent.tools.products", "agent.tools.orders", "agent.tools.handoff", "agent.tools.faqs", "agent.transcript"):
         monkeypatch.setattr(f"{module}.api", fresh)
     return fake
 

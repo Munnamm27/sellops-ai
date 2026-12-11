@@ -25,6 +25,11 @@ from agent.router.node import make_router
         ("manush er sathe kotha bolte chai", "handoff"),
         ("Hi!", "small_talk"),
         ("ধন্যবাদ", "small_talk"),
+        ("return policy ta ki?", "faq"),
+        ("warranty dey?", "faq"),
+        ("apnader shop kothay?", "faq"),
+        # "koto" is also a product word: the next tier decides
+        ("delivery koto din lage?", None),
         # two intents match: the rules step aside
         ("koto taka dite hobe?", None),
         # nothing matches

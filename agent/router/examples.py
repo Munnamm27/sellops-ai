@@ -41,6 +41,14 @@ EXAMPLES = {
         "wrong product pathaisen",
         "taka ferot chai",
     ],
+    "faq": [
+        "delivery koto din lage?",
+        "apnader shop kothay?",
+        "return policy ki?",
+        "ওয়ারেন্টি আছে?",
+        "do you deliver outside Dhaka?",
+        "kon din bondho thake?",
+    ],
     "small_talk": [
         "assalamu alaikum",
         "kemon achen?",

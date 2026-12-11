@@ -2,7 +2,7 @@
 
 from typing import Literal, get_args
 
-Intent = Literal["product_query", "place_order", "order_status", "payment", "handoff", "small_talk"]
+Intent = Literal["product_query", "place_order", "order_status", "payment", "handoff", "faq", "small_talk"]
 INTENTS = get_args(Intent)
 
 DESCRIPTIONS = {
@@ -11,5 +11,6 @@ DESCRIPTIONS = {
     "order_status": "asks where an existing order is or when it will arrive",
     "payment": "asks how to pay, how much to pay, or says they paid",
     "handoff": "wants a human, complains, or asks for a refund",
+    "faq": "asks about the shop itself: delivery time or areas, return or warranty policy, shop location, opening hours",
     "small_talk": "greetings, thanks, or anything else",
 }

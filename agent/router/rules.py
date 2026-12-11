@@ -14,6 +14,8 @@ PATTERNS = {
     "place_order": r"\border\s*(korbo|korte|dibo|dite|confirm)|\b(nibo|kinbo|kinte)\b"
     r"|\b(buy|place\s+an?\s+order)\b|অর্ডার\s*কর|নিব|কিনব",
     "product_query": r"\b(price|dam|daam|koto|ache|available|stock|size|colou?r|variant)\b|দাম|আছে|কত|সাইজ|কালার",
+    "faq": r"\b(policy|warranty|guarantee|exchange|showroom|outlet|opening\s+hours?)\b|\bshop\s*(kothay|koi|address)"
+    r"|\b(koto|koy)\s*din\s*(lage|lagbe)|ওয়ারেন্টি|গ্যারান্টি|এক্সচেঞ্জ|শোরুম|কত\s*দিন\s*লাগ",
     "small_talk": r"^\W*(hi|hello|hey|salam|assalamu\s*alaikum|thanks|thank\s+you|thx|ok|okay|bye)\W*$|ধন্যবাদ|সালাম",
 }
 COMPILED = {intent: re.compile(pattern, re.IGNORECASE) for intent, pattern in PATTERNS.items()}
