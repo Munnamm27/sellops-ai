@@ -1,7 +1,7 @@
 """One customer message → one turn of the graph.
 
 A thread paused at an interrupt (the order summary waiting for a yes) is resumed with the message;
-any other thread starts a new turn from check_handoff.
+any other thread starts a new turn at the router.
 """
 
 from langchain_core.callbacks import UsageMetadataCallbackHandler
@@ -17,11 +17,11 @@ from shared.messages import AgentReply, InboundMessage
 
 def forget(graph, page_id: str, sender_id: str) -> None:
     """Starts the customer's chat over: a blank checkpoint on top, the old ones kept (we never hard delete).
-    Drops the messages, the order being taken and a pending "yes?"; keeps a handoff, so staff are not talked over."""
+    Drops the messages, the order being taken and a pending "yes?"."""
     thread = {"configurable": {"thread_id": thread_id(page_id, sender_id)}}
     if not graph.get_state(thread).values:
         return
-    blank = {field: None for field in ChatState.__annotations__ if field not in ("messages", "page_id", "sender_id", "handoff")}
+    blank = {field: None for field in ChatState.__annotations__ if field not in ("messages", "page_id", "sender_id")}
     # as drop_order, which ends the turn: the paused order summary is no longer waiting
     graph.update_state(thread, {**blank, "messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES)]}, as_node="drop_order")
 
@@ -60,13 +60,12 @@ def run_turn(graph, message: InboundMessage) -> AgentReply:
         replies=replies,
         photos=photos,
         debug={
-            # router: a new turn; confirmation: the reply to an order summary; silent: a person has the chat
+            # router: a new turn; confirmation: the reply to an order summary; silent: no reply (should not happen now)
             "route": "silent" if reply is None else "confirmation" if paused else "router",
             "intent": state.get("intent"),
             "router_tier": state.get("router_tier"),
             "confirmation": state.get("confirmation") if paused else None,
             "waiting_for_yes": bool(after.interrupts),
-            "handed_off": bool(state.get("handoff")),
             "heard": message.text if message.voice else None,  # what the voice notes were transcribed as
         },
     )

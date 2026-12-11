@@ -25,7 +25,7 @@ FORMS = {
 }
 # what the router's LLM says for each message; the details mention paying, so on their own they read as payment
 INTENTS = {"ekta watch nibo": "place_order", DETAILS: "payment",
-           "manush er sathe kotha bolte chai": "handoff", "amar order kothay?": "order_status"}
+           "amar order kothay?": "order_status"}
 CONFIRMS = {"ha thik ache": "YES", "yes": "Yes.", "na thak": "NO",
             "address ta House 9 Road 4 hobe": "CHANGE", "delivery kobe hobe?": "OTHER", "accha": "OTHER"}
 

@@ -36,5 +36,3 @@ class ChatState(TypedDict):
     payment_links: Optional[list]
     order_lookup: Optional[str]  # how the orders were found, or what is needed / what failed
 
-    # true while a staff member has the chat; the agent stays silent
-    handoff: Optional[bool]

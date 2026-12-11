@@ -45,7 +45,6 @@ class FakeSellOps:
     def __init__(self):
         self.calls = []
         self.params = []
-        self.open_handoffs = set()  # sender ids a person is handling
         self.turns = []  # turn records the agent saved
         self.tokens_issued = 0
         self.fail = {}  # (method, path) -> list of status codes or exceptions to return first
@@ -74,13 +73,6 @@ class FakeSellOps:
         if key == ("POST", "/conversations/turns"):
             self.turns.append(json.loads(request.content))
             return httpx.Response(201, json={})
-        if key == ("POST", "/handoffs"):
-            body = json.loads(request.content)
-            self.open_handoffs.add(body["sender_id"])
-            return httpx.Response(201, json={**body, "uuid": "h1", "status": "open", "created_at": "2026-12-11T09:00:00Z"})
-        if key == ("GET", "/handoffs"):
-            open_now = request.url.params["sender_id"] in self.open_handoffs
-            return httpx.Response(200, json={"items": [{"uuid": "h1"}] if open_now else []})
         if key == ("GET", "/products"):
             search = request.url.params.get("search", "").lower()
             return httpx.Response(200, json={"items": [p for p in (WATCH, OLD) if search in p["name"].lower()]})
@@ -118,7 +110,7 @@ def sellops(monkeypatch):
     fresh = api_module.SellOpsAPI()
     fresh.http = httpx.Client(transport=httpx.MockTransport(fake))
     monkeypatch.setattr(api_module, "api", fresh)
-    for module in ("agent.tools.products", "agent.tools.orders", "agent.tools.handoff", "agent.tools.faqs", "agent.transcript"):
+    for module in ("agent.tools.products", "agent.tools.orders", "agent.tools.faqs", "agent.transcript"):
         monkeypatch.setattr(f"{module}.api", fresh)
     return fake
 

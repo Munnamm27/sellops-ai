@@ -1,15 +1,12 @@
 """Wires the nodes into the LangGraph workflow:
 
-START → check_handoff ─┬─ a person has the chat → END (silent)
-                       └─ router ─┐
-router ─┬─ product_query → find_products → answer_products → END
+START → router ─┬─ product_query → find_products → answer_products → END
                 ├─ place_order → extract_slots → validate_order ─┬─ ask_missing → END
                 │                                                 └─ show_summary → wait_for_reply (pause)
                 │      confirm_check ←────────────────────────────────────────────────┘
                 │        ├─ YES → place_now → END     ├─ NO → drop_order → END
                 │        ├─ CHANGE → extract_slots    └─ OTHER → router
                 ├─ order_status, payment → lookup_orders → answer_orders → END
-                ├─ handoff → hand_off → END (silent from then on)
                 ├─ faq → answer_faq → END
                 ├─ unheard (voice note not transcribed) → ask_to_type → END
                 └─ small_talk → reply → END
@@ -19,7 +16,7 @@ from langchain_core.language_models import BaseChatModel
 from langgraph.graph import END, START, StateGraph
 
 from agent.graph.state import ChatState
-from agent.nodes import existing_orders, faq, handoff, order
+from agent.nodes import existing_orders, faq, order
 from agent.nodes.products import answer_products, find_products
 from agent.nodes.reply import ask_to_type, reply
 from agent.router.intents import INTENTS
@@ -57,16 +54,10 @@ def build_graph(llm: BaseChatModel, checkpointer=None):
     graph.add_edge("lookup_orders", "answer_orders")
     graph.add_edge("answer_orders", END)
 
-    graph.add_node("check_handoff", handoff.check_handoff)
-    graph.add_node("hand_off", handoff.hand_off)
-    graph.add_conditional_edges("check_handoff", handoff.after_check, ["router", END])
-    graph.add_edge("hand_off", END)
-
     graph.add_node("answer_faq", lambda state: faq.answer_faq(state, llm))
     graph.add_edge("answer_faq", END)
 
     branches = {
-        "handoff": "hand_off",
         "product_query": "find_products",
         "place_order": "extract_slots",
         "order_status": "lookup_orders",
@@ -84,6 +75,6 @@ def build_graph(llm: BaseChatModel, checkpointer=None):
             graph.add_edge(intent, END)
             branches[intent] = intent
 
-    graph.add_edge(START, "check_handoff")
+    graph.add_edge(START, "router")
     graph.add_conditional_edges("router", lambda state: state["intent"], branches)
     return graph.compile(checkpointer=checkpointer)

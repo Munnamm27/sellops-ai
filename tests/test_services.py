@@ -145,7 +145,7 @@ def test_playground_uses_the_same_webhook_and_gets_replies_back(monkeypatch, gat
 
     debug = gateway.post("/webhook", json=payload(event("Hi", new_customer()), object="playground")).json()["debug"]
     assert debug == [{"route": "router", "intent": "small_talk", "router_tier": "llm", "confirmation": None,
-                      "waiting_for_yes": False, "handed_off": False, "heard": None}]
+                      "waiting_for_yes": False, "heard": None}]
 
     monkeypatch.setattr(settings, "playground_enabled", False)
     assert gateway.post("/webhook", json=payload(event("hi"), object="playground")).status_code == 404

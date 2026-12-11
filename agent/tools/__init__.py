@@ -5,7 +5,6 @@ so a customer cannot point a tool at another shop.
 """
 
 from agent.tools.faqs import get_faqs
-from agent.tools.handoff import handoff_is_open, request_human
 from agent.tools.orders import create_order, create_payment_link, find_orders, get_delivery_charge
 from agent.tools.products import find_products_by_description, find_products_by_photo, search_products
 
@@ -17,8 +16,6 @@ TOOLS = [
     create_order,
     find_orders,
     create_payment_link,
-    request_human,
-    handoff_is_open,
     get_faqs,
 ]
 

@@ -55,10 +55,8 @@ def test_unheard_voice_notes_are_never_guessed(heard):
     assert asyncio.run(voice.prepare([msg(audio_url="lost.mp4"), msg(audio_url="lost2.mp4")])).text == UNHEARD
 
 
-def test_an_unheard_voice_note_gets_please_type_unless_a_person_has_the_chat(chat, sellops):
+def test_an_unheard_voice_note_gets_please_type(chat, sellops):
     assert chat(UNHEARD) == CANT_HEAR and chat.state()["intent"] == "unheard"
-    chat("manush er sathe kotha bolte chai")
-    assert chat(UNHEARD) is None  # staff have the chat: silent
 
 
 def test_transcribe_sends_the_right_format_and_the_shops_product_names(monkeypatch):
