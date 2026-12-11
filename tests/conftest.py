@@ -46,6 +46,9 @@ def no_real_models(monkeypatch):
 
     monkeypatch.setattr(settings, "fb_page_token", None)
     messenger._profile_names.clear()
+    from gateway import staff
+
+    staff._until.clear()
 
     prompts._load.cache_clear()
     prompts._down_until.clear()

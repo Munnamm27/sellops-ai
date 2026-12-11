@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     # a burst of messages is answered once the customer is quiet this long, at most max_wait after its first message
     message_quiet_seconds: float = 3.0
     message_max_wait_seconds: float = 10.0
+    # a person replied from the Page: the bot stays quiet in that chat until this long after their last message
+    staff_pause_seconds: float = 300.0
 
     # shortcut: from the dev catalogue (same product ~0.9-1.0 by photo, ~0.27 by words); tune on real chats
     product_photo_match: float = 0.8

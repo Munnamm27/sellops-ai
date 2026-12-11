@@ -3,7 +3,7 @@
 import hashlib
 import hmac
 import logging
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 import httpx
 
@@ -21,6 +21,25 @@ def valid_signature(body: bytes, header: Optional[str]) -> bool:
         return False
     expected = "sha256=" + hmac.new(settings.fb_app_secret.encode(), body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, header)
+
+
+# set on every message the bot sends; Facebook echoes the Page's messages back, so an echo without it was sent by a person
+BOT_MARK = "sellops-bot"
+
+
+def staff_replies(payload: dict) -> List[Tuple[str, str]]:
+    """(page_id, customer_id) for each message a person sent from the Page (Page inbox, Business Suite, Messenger app)."""
+    replies = []
+    for entry in payload.get("entry") or []:
+        for event in entry.get("messaging") or []:
+            message = event.get("message") or {}
+            if not message.get("is_echo") or message.get("metadata") == BOT_MARK:
+                continue
+            page = (event.get("sender") or {}).get("id") or entry.get("id")
+            customer = (event.get("recipient") or {}).get("id")
+            if page and customer:
+                replies.append((str(page), str(customer)))
+    return replies
 
 
 def parse(payload: dict, channel: str) -> List[InboundMessage]:
@@ -109,6 +128,7 @@ async def send(recipient_id: str, text: Optional[str] = None, image_url: Optiona
         message = {"attachment": {"type": "image", "payload": {"url": image_url, "is_reusable": False}}}
     else:
         message = {"text": text}
+    message["metadata"] = BOT_MARK  # comes back on the echo: not a person's reply
     if not settings.fb_page_token:
         logger.warning("FB_PAGE_TOKEN is not set; reply to %s dropped", recipient_id)
         return

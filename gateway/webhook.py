@@ -3,10 +3,12 @@ import json
 from typing import List
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import PlainTextResponse
 
+from agent import transcript
 from agent.config import settings
-from gateway import agent_client, messenger, voice
+from gateway import agent_client, messenger, staff, voice
 from shared.messages import InboundMessage
 
 webhook_router = APIRouter(prefix="/webhook", tags=["webhook"])
@@ -27,6 +29,11 @@ def verify(
 async def reply_on_messenger(graph, burst: List[InboundMessage]):
     message = await voice.prepare(burst)
     message = message.model_copy(update={"profile_name": await messenger.profile_name(message.sender_id)})
+    if staff.paused(message.page_id, message.sender_id):
+        # a person is talking to the customer: keep the messages in Conversations, but the bot stays quiet.
+        # shortcut: the bot's own memory skips them; it picks the chat up from the next message after the pause
+        await run_in_threadpool(transcript.record, message, [], {}, transcript.usage_of({}))
+        return
     answer = await agent_client.ask(graph, message)
     for text in answer.replies:
         await messenger.send(message.sender_id, text)
@@ -69,8 +76,10 @@ async def receive(request: Request, background_tasks: BackgroundTasks):
     if not messenger.valid_signature(body, request.headers.get("X-Hub-Signature-256")):
         raise HTTPException(status_code=403, detail="Invalid signature")
     if payload.get("object") == "page":
+        for page_id, customer_id in messenger.staff_replies(payload):
+            staff.replied(page_id, customer_id)
         # Facebook retries if we take more than a few seconds: queue the message and answer at once
         for message in messenger.parse(payload, "messenger"):
-            if request.app.state.batcher.add(message):
+            if request.app.state.batcher.add(message) and not staff.paused(message.page_id, message.sender_id):
                 background_tasks.add_task(messenger.show_typing, message.sender_id)
     return {"status": "received"}

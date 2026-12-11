@@ -110,6 +110,68 @@ def test_the_customers_facebook_name_is_asked_once_and_a_refusal_is_not_an_error
     assert asked == ["cust-1", "stranger"]  # once each
 
 
+def echo(customer, text="ami dekhchi", **message):
+    """The Page's own message to the customer, as Facebook echoes it back."""
+    return {"sender": {"id": "page-1"}, "recipient": {"id": customer}, "message": {"is_echo": True, "text": text, **message}}
+
+
+def test_only_messages_a_person_sent_from_the_page_count_as_staff_replies():
+    body = payload(echo("cust-1"), echo("cust-2", metadata=messenger.BOT_MARK), event("hi", "cust-3"))
+    assert messenger.staff_replies(body) == [("page-1", "cust-1")]
+    assert [m.sender_id for m in messenger.parse(body, "messenger")] == ["cust-3"]  # echoes are never customer messages
+
+
+def test_the_bot_marks_what_it_sends_so_its_echo_is_not_a_staff_reply(monkeypatch):
+    import asyncio
+
+    import httpx
+
+    sent = []
+    real_client = httpx.AsyncClient
+    transport = httpx.MockTransport(lambda request: sent.append(json.loads(request.content)) or httpx.Response(200, json={}))
+    monkeypatch.setattr(messenger.httpx, "AsyncClient", lambda **kw: real_client(transport=transport, **kw))
+    monkeypatch.setattr(settings, "fb_page_token", "page-token")
+    asyncio.run(messenger.send("cust-1", "hello"))
+    asyncio.run(messenger.send("cust-1", image_url="https://x/watch.png"))
+    assert [m["message"]["metadata"] for m in sent] == [messenger.BOT_MARK, messenger.BOT_MARK]
+
+
+def test_a_person_replying_from_the_page_pauses_the_bot_until_5_minutes_after_their_last_message(monkeypatch, gateway):
+    from agent import transcript
+    from gateway import staff
+
+    sent, saved, clock = [], [], [1000.0]
+
+    async def fake_send(recipient, text=None, image_url=None):
+        sent.append(text or image_url)
+
+    monkeypatch.setattr(webhook.messenger, "send", fake_send)
+    monkeypatch.setattr(transcript.api, "request", lambda page_id, method, path, json: saved.append(json))
+    monkeypatch.setattr(staff.time, "monotonic", lambda: clock[0])
+    customer = new_customer()
+
+    gateway.post("/webhook", **signed(payload(echo(customer))))  # staff answered from the Page inbox
+    gateway.post("/webhook", **signed(payload(event("accha, kobe pabo?", customer))))
+    answered(gateway)
+    assert sent == []  # the bot stays quiet
+    assert [(t["customer"]["text"], t["replies"]) for t in saved] == [("accha, kobe pabo?", [])]  # still in Conversations
+
+    clock[0] += 200
+    gateway.post("/webhook", **signed(payload(echo(customer, "kal pathabo"))))  # another staff message: 5 minutes from now
+    clock[0] += 250
+    gateway.post("/webhook", **signed(payload(event("ok", customer))))
+    answered(gateway)
+    assert sent == []
+
+    clock[0] += 51  # 5 minutes and a second after the last staff message
+    gateway.post("/webhook", **signed(payload(event("watch ache?", customer))))
+    answered(gateway)
+    assert sent == ["You said: watch ache? (message 1 in this chat)"]
+    # the bot's own reply echoes back marked: it does not pause the chat
+    gateway.post("/webhook", **signed(payload(echo(customer, sent[0], metadata=messenger.BOT_MARK))))
+    assert not staff.paused("page-1", customer)
+
+
 def test_product_photos_follow_the_reply_on_messenger_and_in_the_playground(monkeypatch, gateway):
     from shared.messages import AgentReply
 
