@@ -48,6 +48,7 @@ EXAMPLES = {
         "ওয়ারেন্টি আছে?",
         "do you deliver outside Dhaka?",
         "kon din bondho thake?",
+        "Chittagong e delivery charge koto?",
     ],
     "small_talk": [
         "assalamu alaikum",

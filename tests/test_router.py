@@ -30,6 +30,8 @@ from agent.router.node import make_router
         ("apnader shop kothay?", "faq"),
         # "koto" is also a product word: the next tier decides
         ("delivery koto din lage?", None),
+        ("delivery charge koto?", None),
+        ("delivery charge?", "faq"),
         # two intents match: the rules step aside
         ("koto taka dite hobe?", None),
         # nothing matches
