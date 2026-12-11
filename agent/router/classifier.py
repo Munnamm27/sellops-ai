@@ -15,7 +15,7 @@ SYSTEM = (
 )
 
 
-def classify(llm: BaseChatModel, messages: List[BaseMessage]) -> Optional[Intent]:
+def classify(llm: BaseChatModel, messages: List[BaseMessage], system: str = SYSTEM) -> Optional[Intent]:
     # plain text instead of structured output: small local models follow this more reliably
-    answer = llm.invoke([SystemMessage(SYSTEM), *messages[-6:]]).text.strip().lower()
+    answer = llm.invoke([SystemMessage(system), *messages[-6:]]).text.strip().lower()
     return next((intent for intent in INTENTS if intent in answer), None)

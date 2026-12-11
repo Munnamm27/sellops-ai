@@ -40,10 +40,12 @@ def no_real_models(monkeypatch):
     import httpx
 
     import main
+    from agent import prompts
     from agent.tools import api
 
     # no test reaches a real SellOps API; tests that need one use the fake in test_tools
     monkeypatch.setattr(api.api, "http", httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(503))))
 
+    prompts._load.cache_clear()
     monkeypatch.setattr(main, "get_llm", lambda: RunnableLambda(fake_model))
     monkeypatch.setattr(main, "get_embedder", NoMatchEmbeddings)

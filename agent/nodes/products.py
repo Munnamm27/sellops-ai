@@ -11,6 +11,7 @@ from langchain_core.messages import SystemMessage
 
 from agent.config import settings
 from agent.graph.state import ChatState
+from agent.prompts import prompt
 from agent.nodes.reply import HISTORY
 from agent.tools import find_products_by_description, find_products_by_photo, search_products
 
@@ -52,7 +53,7 @@ def find_products(state: ChatState, llm: BaseChatModel):
         matches = [p for p in found or [] if p["similarity"] >= settings.product_photo_match]
         return with_photos(matches, error or "by photo")
 
-    phrase = llm.invoke([SystemMessage(EXTRACT), *state["messages"][-6:]]).text.strip().strip("\"'.")
+    phrase = llm.invoke([SystemMessage(prompt(state["page_id"], "products.search", EXTRACT)), *state["messages"][-6:]]).text.strip().strip("\"'.")
     if phrase.upper() == "NONE" and state.get("products"):
         return {"product_search": "follow-up on the products already shown"}
 
@@ -68,5 +69,5 @@ def find_products(state: ChatState, llm: BaseChatModel):
 def answer_products(state: ChatState, llm: BaseChatModel):
     result = {"products": state.get("products") or [], "search": state.get("product_search")}
     facts = "Search result:\n" + json.dumps(result, ensure_ascii=False)
-    answer = llm.invoke([SystemMessage(ANSWER + "\n\n" + facts), *state["messages"][-HISTORY:]])
+    answer = llm.invoke([SystemMessage(prompt(state["page_id"], "products.answer", ANSWER) + "\n\n" + facts), *state["messages"][-HISTORY:]])
     return {"messages": [answer]}

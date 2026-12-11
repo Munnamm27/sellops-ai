@@ -19,6 +19,7 @@ from langgraph.types import interrupt
 from pydantic import BaseModel, Field, ValidationError
 
 from agent.graph.state import ChatState
+from agent.prompts import prompt as shop_prompt
 from agent.nodes.products import use
 from agent.tools import create_order, create_payment_link, get_delivery_charge, search_products
 
@@ -70,7 +71,7 @@ PAYMENT = {"cod": "Cash on delivery", "pay_now": "Pay now online"}
 def extract_slots(state: ChatState, llm: BaseChatModel):
     draft = Draft.model_validate(state.get("draft") or {})
     known = [{"product": p["product"], "options": [o["name"] for o in p["options"]]} for p in state.get("products") or []]
-    prompt = EXTRACT.format(draft=draft.model_dump_json(), products=json.dumps(known, ensure_ascii=False))
+    prompt = shop_prompt(state["page_id"], "order.extract", EXTRACT).format(draft=draft.model_dump_json(), products=json.dumps(known, ensure_ascii=False))
     answer = llm.invoke([SystemMessage(prompt), *state["messages"][-10:]]).text
     return {"draft": merge(draft, parse_form(answer)).model_dump()}
 
@@ -113,7 +114,7 @@ def validate_order(state: ChatState):
 
 
 def ask_missing(state: ChatState, llm: BaseChatModel):
-    answer = llm.invoke([SystemMessage(ASK.format(missing="; ".join(state["missing"]))), *state["messages"][-6:]])
+    answer = llm.invoke([SystemMessage(shop_prompt(state["page_id"], "order.ask", ASK).format(missing="; ".join(state["missing"]))), *state["messages"][-6:]])
     return {"messages": [answer]}
 
 
@@ -143,7 +144,7 @@ def wait_for_reply(state: ChatState):
 
 
 def confirm_check(state: ChatState, llm: BaseChatModel):
-    answer = llm.invoke([SystemMessage(CONFIRM), *state["messages"][-3:]]).text.upper()
+    answer = llm.invoke([SystemMessage(shop_prompt(state["page_id"], "order.confirm", CONFIRM)), *state["messages"][-3:]]).text.upper()
     decision = next((word for word in ("YES", "CHANGE", "NO", "OTHER") if word in answer), "OTHER")
     return {"confirmation": decision}
 

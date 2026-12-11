@@ -13,6 +13,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import SystemMessage
 
 from agent.graph.state import ChatState
+from agent.prompts import prompt
 from agent.nodes.order import normalise_phone
 from agent.nodes.products import use
 from agent.nodes.reply import HISTORY
@@ -70,5 +71,5 @@ def answer_orders(state: ChatState, llm: BaseChatModel):
         "lookup": state.get("order_lookup"),
     }
     facts = "Lookup result:\n" + json.dumps(result, ensure_ascii=False)
-    answer = llm.invoke([SystemMessage(ANSWER + "\n\n" + facts), *state["messages"][-HISTORY:]])
+    answer = llm.invoke([SystemMessage(prompt(state["page_id"], "orders.answer", ANSWER) + "\n\n" + facts), *state["messages"][-HISTORY:]])
     return {"messages": [answer]}

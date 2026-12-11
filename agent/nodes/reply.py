@@ -4,16 +4,17 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import SystemMessage
 
 from agent.graph.state import ChatState
+from agent.prompts import prompt
 
 SYSTEM = """You are the assistant on an online shop's Facebook page.
 Reply in the customer's language, the way they wrote it: Bangla, Banglish (Bangla in English letters) or English.
 Keep replies short and friendly, like a chat message.
-You cannot look up products, prices, stock or orders yet. Never make them up; say a team member will confirm."""
+You cannot look up products, prices, stock or orders here. Never make them up; say a team member will confirm."""
 
 # shortcut: only the latest messages go to the model; summarise older history once chats get long
 HISTORY = 20
 
 
 def reply(state: ChatState, llm: BaseChatModel):
-    answer = llm.invoke([SystemMessage(SYSTEM), *state["messages"][-HISTORY:]])
+    answer = llm.invoke([SystemMessage(prompt(state["page_id"], "reply", SYSTEM)), *state["messages"][-HISTORY:]])
     return {"messages": [answer]}

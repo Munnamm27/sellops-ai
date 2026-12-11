@@ -5,6 +5,7 @@ import logging
 from langchain_core.language_models import BaseChatModel
 
 from agent.graph.state import ChatState
+from agent.prompts import prompt
 from agent.router import classifier, rules
 from agent.router.embedding import EmbeddingMatcher
 
@@ -29,7 +30,7 @@ def make_router(llm: BaseChatModel, matcher: EmbeddingMatcher):
             logger.exception("Embedding tier failed; asking the LLM")
 
         try:
-            intent = classifier.classify(llm, state["messages"])
+            intent = classifier.classify(llm, state["messages"], prompt(state["page_id"], "router.classify", classifier.SYSTEM))
             if intent:
                 return decided(state, intent, None, "llm")
         except Exception:
