@@ -6,7 +6,6 @@ from langchain_core.tools import ToolException, tool
 from langgraph.prebuilt import InjectedState
 from pydantic import BaseModel, Field
 
-from agent.config import settings
 from agent.tools.api import api
 
 
@@ -99,10 +98,7 @@ def create_payment_link(order_number: str, page_id: Annotated[str, InjectedState
     order = found[0]
     if float(order["due"]) <= 0:
         raise ToolException(f"Order {display_number(order)} is already paid.")
-    # shortcut: dummy link, no gateway yet; replace with the gateway's checkout URL when there is one
-    return {
-        "order_number": display_number(order),
-        "amount": order["due"],
-        "url": f"{settings.payment_link_base}/{order['uuid']}",
-    }
+    # signed and short-lived; refused once the courier has the order
+    link = api.request(page_id, "POST", f"/orders/{order['uuid']}/payments/link")
+    return {"order_number": display_number(order), "amount": link["amount"], "url": link["url"]}
 

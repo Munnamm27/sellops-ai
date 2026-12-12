@@ -11,7 +11,7 @@ from agent.graph.builder import build_graph
 from agent.graph.turn import run_turn
 from agent.nodes import order as branch, products
 from shared.messages import InboundMessage
-from tests.test_tools import ORDER, PAGE, sellops  # noqa: F401  (fixture)
+from tests.test_tools import LINK, ORDER, PAGE, sellops  # noqa: F401  (fixture)
 
 DETAILS = "Rahim, 01711-111111, House 1 Road 2, Dhanmondi, Dhaka. bkash e pay korbo"
 FORMS = {
@@ -107,7 +107,7 @@ def test_an_order_is_collected_summarised_and_placed_only_after_yes(chat, sellop
     assert chat.debug["route"] == "confirmation" and chat.debug["confirmation"] == "YES"
     assert "অর্ডারটি রিসিভ করেছি" in placed and "প্রতিনিধি চেক করে কনফার্ম" in placed
     assert "আনুমানিক ডেলিভারি: 13 December 2026" in placed
-    assert "অর্ডার নম্বর: #2E5172B0" in placed and "পেমেন্ট লিংক: https://pay.example.com/sellops/2e5172b0" in placed
+    assert "অর্ডার নম্বর: #2E5172B0" in placed and "পেমেন্ট লিংক: " + LINK in placed
     assert orders_sent(sellops) == 1
     assert chat.state()["draft"] is None and chat.state()["last_order"] == "#2E5172B0"
     # only the turn that placed the order is linked to it, for the Conversations scorecard

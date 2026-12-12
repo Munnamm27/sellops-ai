@@ -9,7 +9,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 from agent.config import settings
-from gateway import agent_client, messenger, webhook
+from gateway import agent_client, messenger, threads, webhook
 from main import app
 from tests.conftest import fake_model
 
@@ -329,3 +329,17 @@ def test_quick_messages_get_one_reply_on_messenger_and_in_the_playground(monkeyp
     other = new_customer()
     burst = payload(event("hi", other), event("dam koto?", other), object="playground")
     assert gateway.post("/webhook", json=burst).json()["replies"] == ["You said: hi\ndam koto? (message 1 in this chat)"]
+
+
+def test_the_backend_can_tell_a_customer_their_payment_arrived(monkeypatch, gateway):
+    sent = []
+
+    async def fake_send(recipient, text=None, image_url=None):
+        sent.append((recipient, text))
+
+    monkeypatch.setattr(settings, "bot_service_secret", "s" * 32)
+    monkeypatch.setattr(threads.messenger, "send", fake_send)
+    notice = {"page_id": "page-1", "sender_id": "cust-9", "text": "Payment received"}
+    assert gateway.post("/threads/notify", json=notice, headers={"X-Bot-Secret": "wrong"}).status_code == 401
+    assert gateway.post("/threads/notify", json=notice, headers={"X-Bot-Secret": "s" * 32}).json() == {"status": "sent"}
+    assert sent == [("cust-9", "Payment received")]

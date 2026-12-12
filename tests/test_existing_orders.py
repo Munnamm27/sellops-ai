@@ -5,7 +5,7 @@ from langchain_core.runnables import RunnableLambda
 
 from agent.nodes import existing_orders as branch
 from tests.test_order_branch import DETAILS, chat  # noqa: F401  (fixture)
-from tests.test_tools import PAGE, sellops  # noqa: F401  (fixture)
+from tests.test_tools import LINK, PAGE, sellops  # noqa: F401  (fixture)
 
 
 def state(text, intent="order_status", **extra):
@@ -53,9 +53,9 @@ def test_payment_questions_get_a_link_for_what_is_due(sellops):
     update = branch.lookup_orders(state("koto taka dite hobe? 01711111111", intent="payment"))
     assert update["payment_links"] == [{
         "order_number": "#2E5172B0", "amount": "4560.00",
-        "url": "https://pay.example.com/sellops/2e5172b0-1013-4d11-b316-37dbb4c909d2",
+        "url": LINK,
     }]
-    assert "https://pay.example.com/sellops/2e5172b0" in shown(update)
+    assert LINK in shown(update)
     # a status question does not make links, and clears old ones
     assert branch.lookup_orders(state("order kothay? 01711111111"))["payment_links"] == []
 

@@ -19,6 +19,7 @@ from agent.tools import (
 from agent.tools import products as products_module
 
 PAGE = {"page_id": "1000000001"}
+LINK = "http://localhost:5173/payment/gateway?t=signed.link.token"
 
 WATCH = {
     "uuid": "p-watch", "name": "Smart Watch", "description": "AMOLED", "is_active": True,
@@ -97,6 +98,8 @@ class FakeSellOps:
                     {"loc": ["body", "customer_phone"], "msg": "String should match pattern"},
                 ]})
             return httpx.Response(201, json={**ORDER, "payment_mode": body["payment_mode"]})
+        if key == ("POST", f"/orders/{ORDER['uuid']}/payments/link"):
+            return httpx.Response(200, json={"url": LINK, "amount": ORDER["due"], "expires_at": "2026-12-14T00:00:00Z"})
         if key == ("GET", "/orders"):
             wanted = request.url.params.get("number", "").lstrip("#").lower()
             paid = request.url.params.get("number") == "#PAIDPAID"
@@ -173,12 +176,12 @@ def test_delivery_charge_by_district_with_the_shop_default(sellops):
     assert "Unknown district" in get_delivery_charge.invoke({"district": "Gotham", **PAGE})
 
 
-def test_orders_and_the_dummy_payment_link(sellops):
+def test_orders_and_the_payment_link(sellops):
     assert "phone number or order number" in find_orders.invoke(PAGE)
     assert find_orders.invoke({"phone": "01711111111", **PAGE})[0]["due"] == "4560.00"
     link = create_payment_link.invoke({"order_number": "#2E5172B0", **PAGE})
     assert link == {"order_number": "#2E5172B0", "amount": "4560.00",
-                    "url": "https://pay.example.com/sellops/2e5172b0-1013-4d11-b316-37dbb4c909d2"}
+                    "url": LINK}
     assert "already paid" in create_payment_link.invoke({"order_number": "#PAIDPAID", **PAGE})
     assert "No order" in create_payment_link.invoke({"order_number": "#00000000", **PAGE})
 

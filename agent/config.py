@@ -25,8 +25,6 @@ class Settings(BaseSettings):
     # customer photos are downloaded only from these hosts (and their subdomains);
     # r2.cloudflarestorage.com: photos uploaded in the SellOps test chat
     image_hosts: List[str] = ["fbcdn.net", "fbsbx.com", "r2.cloudflarestorage.com"]
-    # shortcut: dummy checkout page until there is a payment gateway
-    payment_link_base: str = "https://pay.example.com/sellops"
 
     # chat model: OpenAI when LLM_BASE_URL is empty, otherwise any OpenAI-compatible server
     llm_model: str = "gpt-5.4-mini"
