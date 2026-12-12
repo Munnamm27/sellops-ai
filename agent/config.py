@@ -48,7 +48,7 @@ class Settings(BaseSettings):
     voice_cost_per_minute: float = 0.0045  # USD, gpt-transcribe's price, to show what each chat costs
 
     # a burst of messages is answered once the customer is quiet this long, at most max_wait after its first message
-    message_quiet_seconds: float = 3.0
+    message_quiet_seconds: float = 5.0
     message_max_wait_seconds: float = 10.0
     # a person replied from the Page: the bot stays quiet in that chat until this long after their last message
     staff_pause_seconds: float = 300.0
