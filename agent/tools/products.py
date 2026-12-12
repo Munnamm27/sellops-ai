@@ -25,8 +25,8 @@ def brief(product: dict, similarity: Optional[float] = None) -> dict:
             {
                 "variant_uuid": v["uuid"],
                 "name": v["name"],
-                "price": v["final_price"],
-                "regular_price": v["price"] if v["final_price"] != v["price"] else None,
+                "price": v["discounted_price"],
+                "regular_price": v["price"] if v["discounted_price"] != v["price"] else None,
                 "in_stock": v["stock_quantity"] - v["reserved_quantity"] > 0,
             }
             for v in product["variants"]

@@ -22,7 +22,7 @@ PAGE = {"page_id": "1000000001"}
 WATCH = {
     "uuid": "p-watch", "name": "Smart Watch", "description": "AMOLED", "is_active": True,
     "variants": [{
-        "uuid": "v-black", "name": "Black", "price": "5000.00", "final_price": "4500.00",
+        "uuid": "v-black", "name": "Black", "price": "5000.00", "discounted_price": "4500.00",
         "cost_price": "3000.00", "stock_quantity": 7, "reserved_quantity": 2,
     }],
 }
