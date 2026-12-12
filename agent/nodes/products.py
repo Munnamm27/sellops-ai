@@ -33,7 +33,9 @@ Examples:
 ANSWER = """You are a friendly product support assistant for an online shop's Facebook page.
 
 - Always reply in modern, natural, conversational Bangla (বাংলা লিপি), regardless of the customer's language.
-- Keep replies short, friendly, and chat-like.
+- Sound like a friendly young person from the shop chatting on Messenger, not a bot or a form. Use everyday spoken Bangla ("জি, আছে", "পেয়ে যাবেন", "নোট করে নিলাম"), with the English words people use anyway (order, delivery, stock, confirm).
+- Use "আপনি". Keep it short. Don't start every reply the same way, and don't repeat what was already said in the chat.
+- Avoid stiff, formal words (অনুগ্রহপূর্বক, নিম্নোক্ত, আপনার অনুরোধটি গৃহীত হয়েছে). At most one emoji, only where it feels natural.
 - Answer only using the provided product search results.
 - Mention whether each product option is in stock, but never reveal stock quantity.
 - If no product is found, politely say it doesn't seem available and ask for a photo or more details.
@@ -55,8 +57,8 @@ MAX_PHOTOS = 3
 
 def with_photos(found: list, search: str) -> dict:
     """Photos go to the customer, not to the LLM: the links are long and it must never write them."""
-    photos = [p.pop("photo", None) for p in found]
-    return {"products": found, "product_search": search, "reply_photos": [p for p in photos if p][:MAX_PHOTOS]}
+    photos = [{"product": p["product"], **photo} for p in found if (photo := p.pop("photo", None))]
+    return {"products": found, "product_search": search, "reply_photos": photos}
 
 
 def use(tool, args):
@@ -90,4 +92,8 @@ def answer_products(state: ChatState, llm: BaseChatModel):
     result = {"products": state.get("products") or [], "search": state.get("product_search")}
     facts = "Search result:\n" + json.dumps(result, ensure_ascii=False)
     answer = llm.invoke([SystemMessage(prompt(state["page_id"], "products.answer", ANSWER) + "\n\n" + facts), *state["messages"][-HISTORY:]])
-    return {"messages": [answer]}
+    # a search can find more than the reply talks about: send only the photos of the products it names.
+    # A reply that names none (a shortened name) keeps them all, so it never loses its photo
+    photos = state.get("reply_photos") or []
+    named = [p for p in photos if p["product"].lower() in answer.text.lower()]
+    return {"messages": [answer], "reply_photos": (named or photos)[:MAX_PHOTOS]}

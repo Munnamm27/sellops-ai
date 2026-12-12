@@ -39,7 +39,7 @@ def scripted_llm(messages):
     if prompt.startswith(branch.CONFIRM[:40]):
         return AIMessage(CONFIRMS[last])
     if prompt.startswith(branch.ASK[:40]):
-        return AIMessage("ASK: " + prompt.split("friendly line: ")[1].split("\n")[0])
+        return AIMessage("ASK: " + prompt.split('if it is not "nothing": ')[1].split("\n")[0])
     if prompt.startswith("Classify"):
         return AIMessage(INTENTS.get(last, "small_talk"))
     return AIMessage("plain reply")
@@ -86,8 +86,8 @@ def test_forgetting_a_chat_drops_its_memory_and_the_waiting_summary_but_keeps_ol
 
 def test_an_order_is_collected_summarised_and_placed_only_after_yes(chat, sellops):
     asked = chat("ekta watch nibo")
-    # only customer details are missing: the fixed form, no LLM
-    assert asked == "\n".join([branch.FORM_TITLE, *branch.FORM.values()]).replace("\n" + branch.FORM[branch.BAD_DISTRICT], "")
+    # only customer details are missing: the LLM has no product question, then the fixed form
+    assert asked == "\n".join(["ASK: nothing", "", branch.FORM_TITLE, *branch.FORM.values()]).replace("\n" + branch.FORM[branch.BAD_DISTRICT], "")
 
     # an order in progress claims the details
     summary = chat(DETAILS)
@@ -186,3 +186,26 @@ def test_a_product_question_comes_first_then_the_missing_details_in_a_fixed_orde
     ])
     only_product = {**state, "missing": ["another product: 'Gadget' was not found"]}
     assert branch.ask_missing(only_product, RunnableLambda(scripted_llm))["messages"][0].content == "ASK: another product: 'Gadget' was not found"
+
+
+def test_a_question_while_ordering_is_answered_from_the_cart_and_the_faq(sellops):
+    seen = []
+    llm = RunnableLambda(lambda messages: seen.append(messages[0].content) or AIMessage("Smart Watch ৳4,500, delivery 1-2 din"))
+    state = {
+        "page_id": PAGE["page_id"], "messages": [AIMessage("watch nibo, delivery charge koto r kobe pabo?")],
+        "missing": [branch.NAME, branch.PHONE], "draft": {"district": "Dhaka"}, "delivery_charge": "60.00",
+        "cart": [{"product": "Smart Watch", "option": "Black", "price": "4500.00", "quantity": 1},
+                 {"product": "Earbuds", "option": "Default", "price": "1634.00", "quantity": 2}],
+    }
+    asked = branch.ask_missing(state, llm)["messages"][0].content
+    # the district is already given: the rest of the details, not the whole form
+    assert asked == "Smart Watch ৳4,500, delivery 1-2 din\n\n" + "\n".join([branch.REST_TITLE, "নাম:", "মোবাইল নম্বর (01XXXXXXXXX):"])
+    facts = seen[0]
+    assert "Cart: Smart Watch (Black) × 1: ৳4,500 each; Earbuds × 2: ৳1,634 each" in facts and "Delivery charge to Dhaka: ৳60" in facts
+    assert ("GET", "/faqs") in sellops.calls and "Shop FAQ: [" in facts
+
+
+def test_a_product_question_after_ordering_asks_about_the_ordered_product(chat, sellops):
+    chat("ekta watch nibo")
+    shown = chat.state()["products"]
+    assert [p["product"] for p in shown] == ["Smart Watch"] and all("photo" not in p for p in shown)

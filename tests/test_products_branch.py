@@ -95,7 +95,7 @@ def test_photos_of_the_products_found_go_to_the_customer_not_the_llm(sellops):
     try:
         model, seen = llm("smart watch")
         update = branch.find_products(state(), model)
-        assert update["reply_photos"] == [{"image": "w.png", "url": "https://r2.example/w.png?signed"}]
+        assert update["reply_photos"] == [{"product": "Smart Watch", "image": "w.png", "url": "https://r2.example/w.png?signed"}]
         branch.answer_products({**state(), **update}, model)
         assert "r2.example" not in seen[0]  # the LLM never sees, so never writes, the link
     finally:
@@ -103,3 +103,14 @@ def test_photos_of_the_products_found_go_to_the_customer_not_the_llm(sellops):
 
     # a product without a photo sends none
     assert branch.find_products(state(), model)["reply_photos"] == []
+
+
+def test_only_the_photos_of_products_the_reply_names_are_sent():
+    found = {"products": [], "reply_photos": [
+        {"product": "Anker Soundcore R50i Earbuds", "image": "e.png", "url": "https://r2.example/e.png"},
+        {"product": "Anker Zolo Power Bank", "image": "p.png", "url": "https://r2.example/p.png"},
+    ]}
+    names_one = RunnableLambda(lambda m: AIMessage("জি, Anker Soundcore R50i Earbuds আছে।"))
+    assert [p["image"] for p in branch.answer_products({**state(), **found}, names_one)["reply_photos"]] == ["e.png"]
+    names_none = RunnableLambda(lambda m: AIMessage("জি, Anker earbuds আছে।"))
+    assert [p["image"] for p in branch.answer_products({**state(), **found}, names_none)["reply_photos"]] == ["e.png", "p.png"]

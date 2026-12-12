@@ -1,6 +1,6 @@
 """The place_order branch.
 
-extract_slots → validate_order ─┬─ something missing → ask_missing → END (next message comes back here)
+extract_slots → validate_order ─┬─ something missing → ask_missing (also answers questions from the FAQ) → END
                                 └─ complete → show_summary → wait_for_reply (interrupt) → confirm_check
 confirm_check: yes → place_now · change → extract_slots · no → drop_order · anything else → router
 
@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field, ValidationError
 from agent.graph.state import ChatState
 from agent.prompts import prompt as shop_prompt
 from agent.nodes.products import use
-from agent.tools import create_order, create_payment_link, get_delivery_charge, search_products
+from agent.tools import create_order, create_payment_link, get_delivery_charge, get_faqs, search_products
 
 
 class Line(BaseModel):
@@ -66,9 +66,16 @@ Use `null` for any missing value. Keep JSON valid. Do not include explanations, 
 ASK = """You are an order-taking assistant for an online shop's Facebook page.
 
 - Always reply in modern, natural, conversational Bangla (বাংলা লিপি), regardless of the customer's language.
-- Ask the customer about this, in one short, friendly line: {missing}
-- Ask only that. Never ask for their name, phone, address or payment: those are asked separately, right after your line.
-- Keep product and option names as written. Never invent or assume details."""
+- Sound like a friendly young person from the shop chatting on Messenger, not a bot or a form. Use everyday spoken Bangla ("জি, আছে", "পেয়ে যাবেন", "নোট করে নিলাম"), with the English words people use anyway (order, delivery, stock, confirm).
+- Use "আপনি". Keep it short. Don't start every reply the same way, and don't repeat what was already said in the chat.
+- Avoid stiff, formal words (অনুগ্রহপূর্বক, নিম্নোক্ত, আপনার অনুরোধটি গৃহীত হয়েছে). At most one emoji, only where it feels natural.
+- Write one short message, in this order:
+  1. The products in the cart below with their prices, in one natural sentence, e.g. "Anker Soundcore R50i Earbuds (৳1,634) নোট করে নিলাম।". Only if you have not said them yet in this chat or the cart changed; skip it if the cart is empty.
+  2. If the customer's latest message asks something (delivery charge, delivery time, warranty, payment and so on), answer it in one or two lines, using only the shop facts below. If the facts do not answer it, say a team member will confirm.
+  3. If they just gave some of their details, acknowledge it in a few words; don't repeat the details back.
+  4. Ask about this, if it is not "nothing": {missing}
+- Never ask for their name, phone, address or payment: those are asked separately, right after your message.
+- Keep product and option names, prices and numbers as written. Never invent or assume details."""
 
 CONFIRM = """You classify a shop customer's reply to an order confirmation summary.
 
@@ -95,6 +102,7 @@ FORM = {
     PAYMENT_MODE: "পেমেন্ট: ক্যাশ অন ডেলিভারি নাকি অনলাইনে পেমেন্ট?",
 }
 FORM_TITLE = "অর্ডারটি কনফার্ম করতে নিচের তথ্যগুলো দিন:"
+REST_TITLE = "বাকি তথ্যগুলো দিন:"  # once the customer has given some of them
 
 
 # ----- nodes -----
@@ -111,16 +119,18 @@ def validate_order(state: ChatState):
     """Checks the form against the shop: real products and options in stock, a valid phone, a known district."""
     draft = Draft.model_validate(state.get("draft") or {})
     page = {"page_id": state["page_id"]}
-    missing, cart = [], []
+    missing, cart, ordered = [], [], []
 
     if not draft.items:
         missing.append("which product they want")
     for line in draft.items:
-        found, problem = resolve(line, state.get("products") or [], page)
+        found, problem, product = resolve(line, state.get("products") or [], page)
         if problem:
             missing.append(problem)
         else:
             cart.append(found)
+        if product:
+            ordered.append(product)
 
     phone = normalise_phone(draft.customer_phone)
     if not phone:
@@ -141,19 +151,23 @@ def validate_order(state: ChatState):
         missing.append(PAYMENT_MODE)
 
     draft.customer_phone = phone or draft.customer_phone
-    return {"draft": draft.model_dump(), "cart": cart, "delivery_charge": delivery, "missing": missing}
+    result = {"draft": draft.model_dump(), "cart": cart, "delivery_charge": delivery, "missing": missing}
+    if ordered:
+        # what "eta" means next: a product question after this one asks about these, not the whole catalogue
+        result["products"] = [{k: v for k, v in p.items() if k != "photo"} for p in ordered]
+    return result
 
 
 def ask_missing(state: ChatState, llm: BaseChatModel):
-    """A question about the product, phrased by the LLM, then the missing details as a fixed form."""
+    """The LLM's message (the cart, answers to the customer's questions, a product question), then the missing details as a fixed form."""
     product_questions = [m for m in state["missing"] if m not in FORM]
     details = [line for label, line in FORM.items() if label in state["missing"]]
-    parts = []
-    if product_questions:
-        prompt = shop_prompt(state["page_id"], "order.ask", ASK).format(missing="; ".join(product_questions))
-        parts.append(llm.invoke([SystemMessage(prompt), *state["messages"][-6:]]).text.strip())
+    prompt = shop_prompt(state["page_id"], "order.ask", ASK).format(missing="; ".join(product_questions) or "nothing")
+    parts = [llm.invoke([SystemMessage(prompt + "\n\n" + shop_facts(state)), *state["messages"][-6:]]).text.strip()]
     if details:
-        parts.append("\n".join([FORM_TITLE, *details]))
+        draft = state.get("draft") or {}
+        given = any(draft.get(f) for f in ("customer_name", "customer_phone", "district", "thana", "address", "payment_mode"))
+        parts.append("\n".join([REST_TITLE if given else FORM_TITLE, *details]))
     return {"messages": [AIMessage("\n\n".join(parts))]}
 
 
@@ -163,7 +177,7 @@ def show_summary(state: ChatState):
     products = []
     for number, c in enumerate(state["cart"], 1):
         price = Decimal(c["price"])
-        products += [f"{number}. {c['product']} ({c['option']})", f"   {taka(price)} × {c['quantity']} = {taka(price * c['quantity'])}"]
+        products += [f"{number}. {named(c)}", f"   {taka(price)} × {c['quantity']} = {taka(price * c['quantity'])}"]
     subtotal = sum((Decimal(c["price"]) * c["quantity"] for c in state["cart"]), Decimal(0))
     delivery = Decimal(state["delivery_charge"])
     text = "\n".join([
@@ -270,33 +284,50 @@ def merge(current: Draft, new: Optional[Draft]) -> Draft:
 
 
 def resolve(line: Line, shown: list, page: dict):
-    """The line's product and option in the shop, as (cart line, None) or (None, what to ask)."""
+    """The line's product and option in the shop, as (cart line, None, product) or (None, what to ask, product or None)."""
     wanted = line.product.lower()
     matches = [p for p in shown if wanted in p["product"].lower() or p["product"].lower() in wanted]
     if not matches:
         found, error = use(search_products, {**page, "query": line.product})
         if error:
-            return None, f"{line.product} (could not check it right now)"
+            return None, f"{line.product} (could not check it right now)", None
         matches = found or []
     if len(matches) != 1:
-        return None, f"which product they mean by {line.product!r}" if matches else f"another product: {line.product!r} was not found"
+        return None, f"which product they mean by {line.product!r}" if matches else f"another product: {line.product!r} was not found", None
 
     product = matches[0]
     options = product["options"]
     if line.option:
         options = [o for o in options if line.option.lower() in o["name"].lower()] or options
     if len(options) != 1:
-        return None, f"which option of {product['product']} ({', '.join(o['name'] for o in product['options'])})"
+        return None, f"which option of {product['product']} ({', '.join(o['name'] for o in product['options'])})", product
     option = options[0]
     if not option["in_stock"]:
-        return None, f"another choice: {product['product']} ({option['name']}) is out of stock"
+        return None, f"another choice: {product['product']} ({option['name']}) is out of stock", product
     return {
         "product": product["product"],
         "option": option["name"],
         "variant_uuid": option["variant_uuid"],
         "price": option["price"],
         "quantity": line.quantity,
-    }, None
+    }, None, product
+
+
+def shop_facts(state: ChatState) -> str:
+    """What ask_missing may answer from: the cart, the delivery charge once the district is known, and the shop's FAQ."""
+    # shortcut: every FAQ goes to the LLM, as in the faq branch; rank them first if shops write more than ~100
+    faqs, error = use(get_faqs, {"page_id": state["page_id"]})
+    cart = [f"{named(c)} × {c['quantity']}: {taka(Decimal(c['price']))} each" for c in state.get("cart") or []]
+    lines = ["Cart: " + ("; ".join(cart) or "empty")]
+    if state.get("delivery_charge") is not None:
+        lines.append(f"Delivery charge to {state['draft']['district']}: {taka(Decimal(state['delivery_charge']))}")
+    lines.append("Shop FAQ: " + (json.dumps(faqs, ensure_ascii=False) if faqs is not None else f"could not be loaded ({error})"))
+    return "\n".join(lines)
+
+
+def named(line: dict) -> str:
+    """"Smart Watch (Black)"; a product without options is just its name, not "(Default)"."""
+    return line["product"] if line["option"] == "Default" else f"{line['product']} ({line['option']})"
 
 
 def normalise_phone(phone: Optional[str]) -> Optional[str]:
