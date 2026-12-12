@@ -24,6 +24,7 @@ def brief(order: dict) -> dict:
         "order_number": display_number(order),
         "status": order["status"],
         "placed_on": order["created_at"][:10],
+        "estimated_delivery": order.get("estimated_delivery_date"),  # absent from a SellOps that predates it
         "items": [f"{i['product_name']} ({i['variant_name']}) x {i['quantity']}" for i in order["items"]],
         "delivery_to": f"{order['thana']}, {order['district']}",
         "delivery_charge": order["delivery_charge"],

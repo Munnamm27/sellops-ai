@@ -10,6 +10,7 @@ come from the API, the summary is built in code, and nothing is ordered without 
 
 import json
 import re
+from datetime import date
 from decimal import Decimal
 from typing import List, Literal, Optional
 
@@ -215,6 +216,8 @@ def place_now(state: ChatState):
         f"অর্ডার নম্বর: {order['order_number']}",
         f"সর্বমোট: {taka(Decimal(order['total']))}",
     ]
+    if order.get("estimated_delivery"):
+        text.append(f"আনুমানিক ডেলিভারি: {date.fromisoformat(order['estimated_delivery']):%d %B %Y}")
     if draft.payment_mode == "pay_now":
         link, link_error = use(create_payment_link, {**page, "order_number": order["order_number"]})
         text.append(f"পেমেন্ট লিংক: {link['url']}" if link else "পেমেন্ট লিংক একটু পরে পাঠানো হবে।")

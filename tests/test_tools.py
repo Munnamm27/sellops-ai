@@ -33,7 +33,7 @@ ORDER = {
     "uuid": "2e5172b0-1013-4d11-b316-37dbb4c909d2", "status": "placed", "created_at": "2026-12-10T10:00:00Z",
     "items": [{"product_name": "Smart Watch", "variant_name": "Black", "quantity": 1}],
     "thana": "Dhanmondi", "district": "Dhaka", "delivery_charge": "60.00", "total": "4560.00",
-    "payment_mode": "pay_now", "paid": "0.00", "due": "4560.00",
+    "payment_mode": "pay_now", "paid": "0.00", "due": "4560.00", "estimated_delivery_date": "2026-12-13",
 }
 
 

@@ -102,6 +102,7 @@ def test_an_order_is_collected_summarised_and_placed_only_after_yes(chat, sellop
     placed = chat("ha thik ache")
     assert chat.debug["route"] == "confirmation" and chat.debug["confirmation"] == "YES"
     assert "অর্ডারটি রিসিভ করেছি" in placed and "প্রতিনিধি চেক করে কনফার্ম" in placed
+    assert "আনুমানিক ডেলিভারি: 13 December 2026" in placed
     assert "অর্ডার নম্বর: #2E5172B0" in placed and "পেমেন্ট লিংক: https://pay.example.com/sellops/2e5172b0" in placed
     assert orders_sent(sellops) == 1
     assert chat.state()["draft"] is None and chat.state()["last_order"] == "#2E5172B0"

@@ -27,7 +27,8 @@ def test_a_phone_in_bangla_digits_finds_the_orders_and_is_remembered(sellops):
     update = branch.lookup_orders(state("আমার অর্ডার কোথায়? ০১৭১১-১১১১১১"))
     assert order_lookups(sellops)[0]["phone"] == "01711111111"
     assert update["orders"][0]["order_number"] == "#2E5172B0" and update["known_phone"] == "01711111111"
-    assert '"status": "placed"' in shown(update)
+    assert '"status": "placed"' in shown(update) and '"estimated_delivery": "2026-12-13"' in shown(update)
+    assert "estimated delivery date" in shown(update)  # the prompt asks for it
 
     # next time, no number needed
     branch.lookup_orders(state("order kothay?", known_phone="01711111111"))
