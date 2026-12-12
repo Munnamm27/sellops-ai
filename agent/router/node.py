@@ -36,5 +36,8 @@ def decided(state: ChatState, intent, confidence, tier):
     # Not when the customer just answered the summary with something else: that gets a real answer.
     if state.get("draft") and state.get("confirmation") != "OTHER" and intent in ("small_talk", "payment"):
         intent, tier = "place_order", f"{tier}, order in progress"
+    # an order starts from a product the shop showed: "condom nibo" first gets a search, not the details form
+    if intent == "place_order" and not state.get("products"):
+        intent, tier = "product_query", f"{tier}, no product yet"
     logger.info("route %s:%s → %s (%s)", state["page_id"], state["sender_id"], intent, tier)
     return {"intent": intent, "confidence": confidence, "router_tier": tier, "confirmation": None}

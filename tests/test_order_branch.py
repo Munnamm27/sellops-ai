@@ -9,7 +9,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from agent.graph.builder import build_graph
 from agent.graph.turn import run_turn
-from agent.nodes import order as branch
+from agent.nodes import order as branch, products
 from shared.messages import InboundMessage
 from tests.test_tools import ORDER, PAGE, sellops  # noqa: F401  (fixture)
 
@@ -24,7 +24,7 @@ FORMS = {
     "phone 12345, district Gotham": {"customer_phone": "12345", "district": "Gotham"},
 }
 # what the router's LLM says for each message; the details mention paying, so on their own they read as payment
-INTENTS = {"ekta watch nibo": "place_order", DETAILS: "payment",
+INTENTS = {"watch ache?": "product_query", "ekta watch nibo": "place_order", "condom nibo": "place_order", DETAILS: "payment",
            "amar order kothay?": "order_status"}
 CONFIRMS = {"ha thik ache": "YES", "yes": "Yes.", "na thak": "NO",
             "address ta House 9 Road 4 hobe": "CHANGE", "delivery kobe hobe?": "OTHER", "accha": "OTHER"}
@@ -40,6 +40,8 @@ def scripted_llm(messages):
         return AIMessage(CONFIRMS[last])
     if prompt.startswith(branch.ASK[:40]):
         return AIMessage("ASK: " + prompt.split('if it is not "nothing": ')[1].split("\n")[0])
+    if prompt.startswith(products.EXTRACT[:40]):
+        return AIMessage("condom" if last == "condom nibo" else "smart watch")
     if prompt.startswith("Classify"):
         return AIMessage(INTENTS.get(last, "small_talk"))
     return AIMessage("plain reply")
@@ -66,6 +68,7 @@ def orders_sent(sellops):
 def test_forgetting_a_chat_drops_its_memory_and_the_waiting_summary_but_keeps_old_checkpoints(chat, sellops):
     from agent.graph.turn import forget
 
+    chat("watch ache?")
     chat("ekta watch nibo")
     chat(DETAILS)
     assert chat.debug["waiting_for_yes"] is True
@@ -85,6 +88,7 @@ def test_forgetting_a_chat_drops_its_memory_and_the_waiting_summary_but_keeps_ol
 
 
 def test_an_order_is_collected_summarised_and_placed_only_after_yes(chat, sellops):
+    chat("watch ache?")
     asked = chat("ekta watch nibo")
     # only customer details are missing: the LLM has no product question, then the fixed form
     assert asked == "\n".join(["ASK: nothing", "", branch.FORM_TITLE, *branch.FORM.values()]).replace("\n" + branch.FORM[branch.BAD_DISTRICT], "")
@@ -107,7 +111,7 @@ def test_an_order_is_collected_summarised_and_placed_only_after_yes(chat, sellop
     assert orders_sent(sellops) == 1
     assert chat.state()["draft"] is None and chat.state()["last_order"] == "#2E5172B0"
     # only the turn that placed the order is linked to it, for the Conversations scorecard
-    assert [t["order_uuid"] for t in sellops.turns] == [None, None, ORDER["uuid"]]
+    assert [t["order_uuid"] for t in sellops.turns] == [None, None, None, ORDER["uuid"]]
 
     chat("yes")  # a second yes is just a message now: nothing is waiting for it
     assert orders_sent(sellops) == 1
@@ -115,6 +119,7 @@ def test_an_order_is_collected_summarised_and_placed_only_after_yes(chat, sellop
 
 
 def test_a_change_at_the_summary_updates_the_form_and_asks_again(chat, sellops):
+    chat("watch ache?")
     chat("ekta watch nibo")
     chat(DETAILS)
     summary = chat("address ta House 9 Road 4 hobe")
@@ -123,6 +128,7 @@ def test_a_change_at_the_summary_updates_the_form_and_asks_again(chat, sellops):
 
 
 def test_no_drops_the_order(chat, sellops):
+    chat("watch ache?")
     chat("ekta watch nibo")
     chat(DETAILS)
     assert "বাতিল" in chat("na thak")
@@ -130,6 +136,7 @@ def test_no_drops_the_order(chat, sellops):
 
 
 def test_a_question_at_the_summary_is_answered_and_orders_nothing(chat, sellops):
+    chat("watch ache?")
     chat("ekta watch nibo")
     chat(DETAILS)
     assert chat("delivery kobe hobe?") == "plain reply"
@@ -139,6 +146,7 @@ def test_a_question_at_the_summary_is_answered_and_orders_nothing(chat, sellops)
 
 
 def test_bad_details_are_asked_for_again(chat, sellops):
+    chat("watch ache?")
     chat("ekta watch nibo")
     chat(DETAILS)
     chat("na thak")
@@ -148,6 +156,7 @@ def test_bad_details_are_asked_for_again(chat, sellops):
 
 
 def test_a_failed_order_keeps_the_form(chat, sellops):
+    chat("watch ache?")
     chat("ekta watch nibo")
     chat(DETAILS)
     sellops.fail[("POST", "/orders")] = [400]
@@ -206,6 +215,14 @@ def test_a_question_while_ordering_is_answered_from_the_cart_and_the_faq(sellops
 
 
 def test_a_product_question_after_ordering_asks_about_the_ordered_product(chat, sellops):
+    chat("watch ache?")
     chat("ekta watch nibo")
     shown = chat.state()["products"]
     assert [p["product"] for p in shown] == ["Smart Watch"] and all("photo" not in p for p in shown)
+
+
+def test_ordering_before_any_product_was_found_searches_first(chat, sellops):
+    reply = chat("condom nibo")
+    assert chat.state()["router_tier"] == "llm, no product yet" and chat.state()["intent"] == "product_query"
+    assert branch.FORM_TITLE not in reply and chat.state().get("draft") is None
+    assert ("GET", "/products") in sellops.calls
