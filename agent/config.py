@@ -38,12 +38,14 @@ class Settings(BaseSettings):
     llm_cached_input_cost_per_1m: Optional[float] = None  # unset: cached input costs the full input price
 
     # voice notes: transcribed by OpenAI; the key falls back to LLM_API_KEY
-    transcribe_model: str = "whisper-1"
+    # picked on real voice notes: Bangla in Bangla script, English kept English, silence comes back empty
+    transcribe_model: str = "gpt-transcribe"
     transcribe_api_key: Optional[str] = None
-    # ISO-639-1; left to guess, Whisper often hears Bangla as Hindi or Urdu and writes that script. Empty: auto-detect
+    # ISO-639-1; left to guess, models often hear Bangla as Hindi or Urdu. Empty: auto-detect.
+    # whisper-1 rejects "bn", so it is never sent one
     transcribe_language: Optional[str] = "bn"
     voice_max_bytes: int = 25 * 1024 * 1024  # OpenAI's limit per file
-    voice_cost_per_minute: float = 0.0  # USD, to show what each chat costs
+    voice_cost_per_minute: float = 0.0045  # USD, gpt-transcribe's price, to show what each chat costs
 
     # a burst of messages is answered once the customer is quiet this long, at most max_wait after its first message
     message_quiet_seconds: float = 3.0

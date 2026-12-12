@@ -64,15 +64,23 @@ def test_transcribe_sends_the_right_format_and_the_shops_product_names(monkeypat
 
     def create(**request):
         sent.update(request)
-        return SimpleNamespace(text=" power bank ache? ", duration=4.5)
+        return SimpleNamespace(text=" পাওয়ার ব্যাংক আছে? ", usage=SimpleNamespace(type="duration", seconds=4.5))
 
     monkeypatch.setattr(voice, "download", lambda url, max_bytes, what: b"\x1aE\xdf\xa3" + b"\0" * 10)
     monkeypatch.setattr(voice, "client", lambda: SimpleNamespace(audio=SimpleNamespace(transcriptions=SimpleNamespace(create=create))))
     monkeypatch.setattr(voice.api, "request", lambda page_id, method, path, params: {"items": [{"name": "Anker Zolo Power Bank"}]})
-    assert voice.transcribe("page-1", "https://x.r2.cloudflarestorage.com/v.webm") == ("power bank ache?", 4.5)
-    assert sent["file"][0] == "voice.webm" and sent["model"] == "whisper-1" and sent["response_format"] == "verbose_json"
-    assert "Anker Zolo Power Bank" in sent["prompt"]
+    assert voice.transcribe("page-1", "https://x.r2.cloudflarestorage.com/v.webm") == ("পাওয়ার ব্যাংক আছে?", 4.5)
+    assert sent["file"][0] == "voice.webm" and sent["model"] == "gpt-transcribe" and "response_format" not in sent
+    assert "Anker Zolo Power Bank" in sent["prompt"] and "বিকাশ" in sent["prompt"]
     assert sent["language"] == "bn"  # never left to guess Hindi or Urdu
+
+    # whisper-1 rejects "bn" (every voice note would fail), so it gets no language and reports its own length
+    sent.clear()
+    monkeypatch.setattr(settings, "transcribe_model", "whisper-1")
+    monkeypatch.setattr(voice, "client", lambda: SimpleNamespace(audio=SimpleNamespace(transcriptions=SimpleNamespace(
+        create=lambda **request: sent.update(request) or SimpleNamespace(text="power bank ache?", duration=3.0)))))
+    assert voice.transcribe("page-1", "u") == ("power bank ache?", 3.0)
+    assert "language" not in sent and sent["response_format"] == "verbose_json"
 
 
 def test_silence_is_not_mistaken_for_the_hint(monkeypatch):
@@ -94,6 +102,11 @@ def test_silence_is_not_mistaken_for_the_hint(monkeypatch):
     spoken = [SimpleNamespace(text=" Anker Zolo Power Bank ache?", no_speech_prob=0.01), SimpleNamespace(text=" bKash", no_speech_prob=0.9)]
     fake(answer("Anker Zolo Power Bank ache? bKash", spoken))
     assert voice.transcribe("page-1", "u")[0] == "Anker Zolo Power Bank ache?"
+    # Bangla is compared word by word, not letter by letter: a short reply is not mistaken for the hint
+    fake(answer("হ্যাঁ"))
+    assert voice.transcribe("page-1", "u")[0] == "হ্যাঁ"
+    fake(answer("বিকাশ, নগদ, টাকা।"))
+    assert voice.transcribe("page-1", "u")[0] == ""
 
 
 @pytest.mark.parametrize("head, name", [
@@ -107,7 +120,7 @@ def test_the_turn_cost_includes_the_transcription(monkeypatch):
     monkeypatch.setattr(settings, "voice_cost_per_minute", 0.006)
     usage = {"model": "gpt-test", "input_tokens": 100, "output_tokens": 10, "cost": 0.001}
     spoken = msg("ache?").model_copy(update={"voice": True, "voice_seconds": 30.0})
-    assert transcript.with_voice(usage, spoken) == {**usage, "model": "gpt-test, whisper-1", "cost": 0.004}
+    assert transcript.with_voice(usage, spoken) == {**usage, "model": "gpt-test, gpt-transcribe", "cost": 0.004}
     assert transcript.with_voice(usage, msg("ache?")) == usage
 
 

@@ -1,5 +1,5 @@
 """Voice notes become text before the agent sees them: downloaded from Messenger (or the test chat's
-storage) and transcribed by OpenAI (TRANSCRIBE_MODEL, whisper-1 by default)."""
+storage) and transcribed by OpenAI (TRANSCRIBE_MODEL, gpt-transcribe by default)."""
 
 import logging
 import re
@@ -49,7 +49,8 @@ def hint(page_id: str) -> str:
         names = _names(page_id, int(time.time() // PROMPT_SECONDS))
     except Exception:  # not cached: the next voice note tries again
         names = []
-    return ("A customer of an online shop in Bangladesh, speaking Bangla, Banglish or English. bKash, Nagad, taka. " + ", ".join(names))[:HINT_CHARS]
+    # in Bangla script: an English hint pulls the transcript towards English or romanised Bangla
+    return ("অনলাইন শপের কাস্টমার, বাংলা বা ইংরেজিতে কথা বলছেন। বিকাশ, নগদ, টাকা। " + ", ".join(names))[:HINT_CHARS]
 
 
 @lru_cache(maxsize=512)
@@ -59,7 +60,8 @@ def _names(page_id: str, window: int) -> List[str]:
 
 
 def words(text: str) -> str:
-    return " ".join(re.findall(r"\w+", text.lower()))
+    # \w alone splits Bangla words at their vowel signs (হ্যালো -> হ য ল)
+    return " ".join(re.findall(r"[\w\u0980-\u09ff]+", text.lower()))
 
 
 def transcribe(page_id: str, url: str) -> Tuple[str, float]:
@@ -71,7 +73,7 @@ def transcribe(page_id: str, url: str) -> Tuple[str, float]:
         model=settings.transcribe_model,
         file=(f"voice.{extension(data)}", data),
         prompt=spelling,
-        **({"language": settings.transcribe_language} if settings.transcribe_language else {}),
+        **({"language": settings.transcribe_language} if settings.transcribe_language and not whisper else {}),
         # only whisper-1 reports the length (what it is billed by) and how likely each stretch is silence
         **({"response_format": "verbose_json"} if whisper else {}),
     )
@@ -82,7 +84,9 @@ def transcribe(page_id: str, url: str) -> Tuple[str, float]:
         text = result.text.strip()
     if words(text) and words(text) in words(spelling):
         text = ""  # the hint read back, not the customer
-    return text, float(getattr(result, "duration", 0) or 0)
+    # whisper-1 reports duration; gpt-transcribe reports usage.seconds
+    seconds = getattr(result, "duration", 0) or getattr(getattr(result, "usage", None), "seconds", 0)
+    return text, float(seconds or 0)
 
 
 async def prepare(burst: List[InboundMessage]) -> InboundMessage:
