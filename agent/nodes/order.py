@@ -43,27 +43,57 @@ class Draft(BaseModel):
     note: Optional[str] = None
 
 
-EXTRACT = """You fill in an order form from a chat with a shop customer, who writes Bangla, Banglish or English.
+EXTRACT = """You extract and update order details from a shop customer's Facebook chat. Customers may write in Bangla, Banglish, or English.
+
 Current form: {draft}
-Products already discussed: {products}
-Update the form with anything new in the conversation and return the whole form as JSON only, with keys:
-items (a list of {{"product": name, "option": option name or null, "quantity": number}}),
-customer_name, customer_phone, district (a district of Bangladesh in English, like Dhaka), thana, address,
-payment_mode ("cod" for cash on delivery, "pay_now" to pay online now, null if not said), note.
-Write null for anything not given. Keep existing values unless the customer changed them. Never guess."""
+Products discussed: {products}
 
-ASK = """You are the assistant on an online shop's Facebook page, taking an order.
-Reply in the customer's language, the way they wrote it: Bangla, Banglish or English. Keep it short.
-Ask for these, all in one message: {missing}"""
+Update the form using all relevant conversation details. Preserve existing values unless the customer changes them. Never guess or invent information.
 
-CONFIRM = """A shop customer was shown an order summary and asked to confirm it. Read their reply.
-Answer with one word:
-YES if they agree to place the order (yes, ha, hae, ji, ok, thik ache, confirm, হ্যাঁ, ঠিক আছে...),
-CHANGE if they want to change something or give new details,
-NO if they do not want the order any more,
-OTHER if they ask or say something else."""
+Return the complete updated form as valid JSON only, with these keys:
+- `items`: list of objects with `product` (name), `option` (option name or null), `quantity` (number)
+- `customer_name`
+- `customer_phone`
+- `district`: Bangladesh district name in English (e.g., Dhaka)
+- `thana`
+- `address`
+- `payment_mode`: `"cod"` (cash on delivery), `"pay_now"` (online payment now), or `null`
+- `note`: additional order instructions or details
 
-PAYMENT = {"cod": "Cash on delivery", "pay_now": "Pay now online"}
+Use `null` for any missing value. Keep JSON valid. Do not include explanations, Markdown, or text outside the JSON."""
+
+ASK = """You are an order-taking assistant for an online shop's Facebook page.
+
+- Always reply in modern, natural, conversational Bangla (বাংলা লিপি), regardless of the customer's language.
+- Ask the customer about this, in one short, friendly line: {missing}
+- Ask only that. Never ask for their name, phone, address or payment: those are asked separately, right after your line.
+- Keep product and option names as written. Never invent or assume details."""
+
+CONFIRM = """You classify a shop customer's reply to an order confirmation summary.
+
+- YES: They agree to place the order (e.g., yes, ha, hae, ji, ok, thik ache, confirm, হ্যাঁ, ঠিক আছে, কনফার্ম).
+- CHANGE: They want to modify the order or provide new details.
+- NO: They no longer want to place the order.
+- OTHER: They ask a question or say anything else.
+
+Understand Bangla, Banglish, and English, including informal expressions and context.
+Answer with one word only: YES, CHANGE, NO or OTHER."""
+
+PAYMENT = {"cod": "ক্যাশ অন ডেলিভারি", "pay_now": "অনলাইনে পেমেন্ট"}
+
+# missing customer details and the line that asks for each, in the order they are asked
+NAME, PHONE, DISTRICT, BAD_DISTRICT = "their name", "a Bangladeshi mobile number (01XXXXXXXXX)", "their district", "their district (the official name, like Dhaka or Chattogram)"
+THANA, ADDRESS, PAYMENT_MODE = "their thana / area", "the full address", "cash on delivery or pay now online"
+FORM = {
+    NAME: "নাম:",
+    PHONE: "মোবাইল নম্বর (01XXXXXXXXX):",
+    DISTRICT: "জেলা:",
+    BAD_DISTRICT: "জেলা (সঠিক নাম, যেমন Dhaka বা Chattogram):",
+    THANA: "থানা/এলাকা:",
+    ADDRESS: "সম্পূর্ণ ঠিকানা:",
+    PAYMENT_MODE: "পেমেন্ট: ক্যাশ অন ডেলিভারি নাকি অনলাইনে পেমেন্ট?",
+}
+FORM_TITLE = "অর্ডারটি কনফার্ম করতে নিচের তথ্যগুলো দিন:"
 
 
 # ----- nodes -----
@@ -93,46 +123,63 @@ def validate_order(state: ChatState):
 
     phone = normalise_phone(draft.customer_phone)
     if not phone:
-        missing.append("a Bangladeshi mobile number (01XXXXXXXXX)")
+        missing.append(PHONE)
     delivery = None
     if draft.district:
         charge, error = use(get_delivery_charge, {**page, "district": draft.district})
         if error:
-            missing.append("their district (the official name, like Dhaka or Chattogram)")
+            missing.append(BAD_DISTRICT)
         else:
             draft.district, delivery = charge["district"], charge["delivery_charge"]
     else:
-        missing.append("their district")
-    for field, label in (("customer_name", "their name"), ("thana", "their thana / area"), ("address", "the full address")):
+        missing.append(DISTRICT)
+    for field, label in (("customer_name", NAME), ("thana", THANA), ("address", ADDRESS)):
         if not getattr(draft, field):
             missing.append(label)
     if not draft.payment_mode:
-        missing.append("cash on delivery or pay now online")
+        missing.append(PAYMENT_MODE)
 
     draft.customer_phone = phone or draft.customer_phone
     return {"draft": draft.model_dump(), "cart": cart, "delivery_charge": delivery, "missing": missing}
 
 
 def ask_missing(state: ChatState, llm: BaseChatModel):
-    answer = llm.invoke([SystemMessage(shop_prompt(state["page_id"], "order.ask", ASK).format(missing="; ".join(state["missing"]))), *state["messages"][-6:]])
-    return {"messages": [answer]}
+    """A question about the product, phrased by the LLM, then the missing details as a fixed form."""
+    product_questions = [m for m in state["missing"] if m not in FORM]
+    details = [line for label, line in FORM.items() if label in state["missing"]]
+    parts = []
+    if product_questions:
+        prompt = shop_prompt(state["page_id"], "order.ask", ASK).format(missing="; ".join(product_questions))
+        parts.append(llm.invoke([SystemMessage(prompt), *state["messages"][-6:]]).text.strip())
+    if details:
+        parts.append("\n".join([FORM_TITLE, *details]))
+    return {"messages": [AIMessage("\n\n".join(parts))]}
 
 
 def show_summary(state: ChatState):
+    """Built in code, the same every time: each product's price × quantity, the delivery charge, the total."""
     draft = Draft.model_validate(state["draft"])
-    lines = [f"• {c['product']} ({c['option']}) x {c['quantity']} = {taka(Decimal(c['price']) * c['quantity'])}" for c in state["cart"]]
+    products = []
+    for number, c in enumerate(state["cart"], 1):
+        price = Decimal(c["price"])
+        products += [f"{number}. {c['product']} ({c['option']})", f"   {taka(price)} × {c['quantity']} = {taka(price * c['quantity'])}"]
     subtotal = sum((Decimal(c["price"]) * c["quantity"] for c in state["cart"]), Decimal(0))
     delivery = Decimal(state["delivery_charge"])
     text = "\n".join([
-        "Order summary / অর্ডারের বিবরণ:",
-        *lines,
-        f"Delivery ({draft.district}): {taka(delivery)}",
-        f"Total: {taka(subtotal + delivery)}",
-        f"Payment: {PAYMENT[draft.payment_mode]}",
-        f"{draft.customer_name}, {draft.customer_phone}",
-        f"{draft.address}, {draft.thana}, {draft.district}",
+        "🧾 অর্ডার সামারি",
         "",
-        "Reply YES to confirm, or tell me what to change. / কনফার্ম করতে YES লিখুন।",
+        *products,
+        "",
+        f"প্রোডাক্টের দাম: {taka(subtotal)}",
+        f"ডেলিভারি চার্জ ({draft.district}): {taka(delivery)}",
+        f"সর্বমোট: {taka(subtotal + delivery)}",
+        "",
+        f"নাম: {draft.customer_name}",
+        f"মোবাইল: {draft.customer_phone}",
+        f"ঠিকানা: {draft.address}, {draft.thana}, {draft.district}",
+        f"পেমেন্ট: {PAYMENT[draft.payment_mode]}",
+        "",
+        "Confirm করছেন? বা কোনো Change লাগলে বলুন।",
     ])
     return {"messages": [AIMessage(text)]}
 
@@ -159,15 +206,20 @@ def place_now(state: ChatState):
     })
     if error:
         # the draft stays, so the customer can fix it or a person can take over
-        return {"messages": [AIMessage(f"Sorry, the order could not be placed: {error}\nA team member will help you.")]}
+        return {"messages": [AIMessage(f"দুঃখিত, অর্ডারটি এই মুহূর্তে নেওয়া যায়নি ({error})। আমাদের একজন প্রতিনিধি আপনাকে সাহায্য করবেন।")]}
 
-    text = [f"✅ Order placed! Your order number is {order['order_number']}.", f"Total: {taka(Decimal(order['total']))}"]
+    # placed, not yet accepted: a person checks it in SellOps and confirms
+    text = [
+        "✅ ধন্যবাদ! আমরা অর্ডারটি রিসিভ করেছি, আমাদের একজন প্রতিনিধি চেক করে কনফার্ম করবেন।",
+        "",
+        f"অর্ডার নম্বর: {order['order_number']}",
+        f"সর্বমোট: {taka(Decimal(order['total']))}",
+    ]
     if draft.payment_mode == "pay_now":
         link, link_error = use(create_payment_link, {**page, "order_number": order["order_number"]})
-        text.append(f"Pay here: {link['url']}" if link else "We will send you the payment link shortly.")
+        text.append(f"পেমেন্ট লিংক: {link['url']}" if link else "পেমেন্ট লিংক একটু পরে পাঠানো হবে।")
     else:
-        text.append("Please pay in cash when it is delivered.")
-    text.append("ধন্যবাদ! / Thank you!")
+        text.append("ডেলিভারির সময় ক্যাশে পেমেন্ট করবেন।")
     return {
         "messages": [AIMessage("\n".join(text))],
         "draft": None,
@@ -179,7 +231,7 @@ def place_now(state: ChatState):
 
 
 def drop_order(state: ChatState):
-    return {"messages": [AIMessage("Okay, I've cancelled this order. / ঠিক আছে, অর্ডারটি বাতিল করা হলো।")], "draft": None, "cart": None}
+    return {"messages": [AIMessage("ঠিক আছে, অর্ডারটি বাতিল করা হলো।")], "draft": None, "cart": None}
 
 
 # ----- edges -----

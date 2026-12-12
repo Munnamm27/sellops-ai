@@ -33,13 +33,13 @@ CONFIRMS = {"ha thik ache": "YES", "yes": "Yes.", "na thak": "NO",
 def scripted_llm(messages):
     """Plays each of the LLM's jobs by looking at which prompt it was given."""
     prompt, last = messages[0].content, messages[-1].content
-    if prompt.startswith("You fill in an order form"):
+    if prompt.startswith(branch.EXTRACT[:40]):
         # wrapped in prose, as small local models do
         return AIMessage("Here is the form: " + json.dumps(FORMS.get(last, {})))
-    if prompt.startswith("A shop customer was shown an order summary"):
+    if prompt.startswith(branch.CONFIRM[:40]):
         return AIMessage(CONFIRMS[last])
-    if prompt.startswith("You are the assistant on an online shop's Facebook page, taking an order"):
-        return AIMessage("ASK: " + prompt.split("all in one message: ")[1])
+    if prompt.startswith(branch.ASK[:40]):
+        return AIMessage("ASK: " + prompt.split("friendly line: ")[1].split("\n")[0])
     if prompt.startswith("Classify"):
         return AIMessage(INTENTS.get(last, "small_talk"))
     return AIMessage("plain reply")
@@ -86,20 +86,23 @@ def test_forgetting_a_chat_drops_its_memory_and_the_waiting_summary_but_keeps_ol
 
 def test_an_order_is_collected_summarised_and_placed_only_after_yes(chat, sellops):
     asked = chat("ekta watch nibo")
-    assert asked.startswith("ASK:") and "their name" in asked and "cash on delivery or pay now" in asked
+    # only customer details are missing: the fixed form, no LLM
+    assert asked == "\n".join([branch.FORM_TITLE, *branch.FORM.values()]).replace("\n" + branch.FORM[branch.BAD_DISTRICT], "")
 
     # an order in progress claims the details
     summary = chat(DETAILS)
-    assert "Smart Watch (Black) x 1 = ৳4,500" in summary
-    assert "Delivery (Dhaka): ৳60" in summary and "Total: ৳4,560" in summary
-    assert "Payment: Pay now online" in summary and "Rahim, 01711111111" in summary
+    assert "1. Smart Watch (Black)\n   ৳4,500 × 1 = ৳4,500" in summary
+    assert "প্রোডাক্টের দাম: ৳4,500\nডেলিভারি চার্জ (Dhaka): ৳60\nসর্বমোট: ৳4,560" in summary
+    assert "নাম: Rahim\nমোবাইল: 01711111111" in summary and "পেমেন্ট: অনলাইনে পেমেন্ট" in summary
+    assert summary.endswith("Confirm করছেন? বা কোনো Change লাগলে বলুন।")
     assert chat.state()["router_tier"] == "llm, order in progress"  # on their own they would be payment
     assert orders_sent(sellops) == 0  # paused, waiting for the customer
     assert chat.debug["waiting_for_yes"] is True
 
     placed = chat("ha thik ache")
     assert chat.debug["route"] == "confirmation" and chat.debug["confirmation"] == "YES"
-    assert "#2E5172B0" in placed and "https://pay.example.com/sellops/2e5172b0" in placed
+    assert "অর্ডারটি রিসিভ করেছি" in placed and "প্রতিনিধি চেক করে কনফার্ম" in placed
+    assert "অর্ডার নম্বর: #2E5172B0" in placed and "পেমেন্ট লিংক: https://pay.example.com/sellops/2e5172b0" in placed
     assert orders_sent(sellops) == 1
     assert chat.state()["draft"] is None and chat.state()["last_order"] == "#2E5172B0"
     # only the turn that placed the order is linked to it, for the Conversations scorecard
@@ -114,14 +117,14 @@ def test_a_change_at_the_summary_updates_the_form_and_asks_again(chat, sellops):
     chat("ekta watch nibo")
     chat(DETAILS)
     summary = chat("address ta House 9 Road 4 hobe")
-    assert "House 9 Road 4, Dhanmondi, Dhaka" in summary and orders_sent(sellops) == 0
+    assert "ঠিকানা: House 9 Road 4, Dhanmondi, Dhaka" in summary and orders_sent(sellops) == 0
     assert "#2E5172B0" in chat("yes")
 
 
 def test_no_drops_the_order(chat, sellops):
     chat("ekta watch nibo")
     chat(DETAILS)
-    assert "cancelled" in chat("na thak")
+    assert "বাতিল" in chat("na thak")
     assert chat.state()["draft"] is None and orders_sent(sellops) == 0
 
 
@@ -131,7 +134,7 @@ def test_a_question_at_the_summary_is_answered_and_orders_nothing(chat, sellops)
     assert chat("delivery kobe hobe?") == "plain reply"
     assert orders_sent(sellops) == 0 and chat.state()["draft"]["customer_name"] == "Rahim"
     # the order is still there: the next unclear message brings the summary back
-    assert "Total: ৳4,560" in chat("accha")
+    assert "সর্বমোট: ৳4,560" in chat("accha")
 
 
 def test_bad_details_are_asked_for_again(chat, sellops):
@@ -140,14 +143,14 @@ def test_bad_details_are_asked_for_again(chat, sellops):
     chat("na thak")
     chat("ekta watch nibo")
     asked = chat("phone 12345, district Gotham")
-    assert "Bangladeshi mobile number" in asked and "official name" in asked
+    assert "মোবাইল নম্বর (01XXXXXXXXX):" in asked and "জেলা (সঠিক নাম, যেমন Dhaka বা Chattogram):" in asked
 
 
 def test_a_failed_order_keeps_the_form(chat, sellops):
     chat("ekta watch nibo")
     chat(DETAILS)
     sellops.fail[("POST", "/orders")] = [400]
-    assert "could not be placed" in chat("ha thik ache")
+    assert "অর্ডারটি এই মুহূর্তে নেওয়া যায়নি" in chat("ha thik ache")
     assert chat.state()["draft"]["customer_name"] == "Rahim"
 
 
@@ -165,3 +168,20 @@ def test_form_merge_keeps_earlier_answers():
     assert branch.merge(current, new).model_dump(include={"customer_name", "district"}) == {
         "customer_name": "Rahim", "district": "Sylhet"}
     assert branch.merge(current, branch.parse_form("no json here")) == current
+
+
+def test_a_product_question_comes_first_then_the_missing_details_in_a_fixed_order():
+    state = {"page_id": "p", "messages": [], "missing": [
+        "which option of Smart Watch (Black, Grey)", branch.PAYMENT_MODE, branch.PHONE, branch.NAME,
+    ]}
+    asked = branch.ask_missing(state, RunnableLambda(scripted_llm))["messages"][0].content
+    assert asked == "\n".join([
+        "ASK: which option of Smart Watch (Black, Grey)",
+        "",
+        branch.FORM_TITLE,
+        "নাম:",
+        "মোবাইল নম্বর (01XXXXXXXXX):",
+        "পেমেন্ট: ক্যাশ অন ডেলিভারি নাকি অনলাইনে পেমেন্ট?",
+    ])
+    only_product = {**state, "missing": ["another product: 'Gadget' was not found"]}
+    assert branch.ask_missing(only_product, RunnableLambda(scripted_llm))["messages"][0].content == "ASK: another product: 'Gadget' was not found"

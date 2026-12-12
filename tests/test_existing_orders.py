@@ -45,7 +45,7 @@ def test_without_a_phone_or_order_number_it_asks_and_looks_nothing_up(sellops):
         update = branch.lookup_orders(state(text))
         assert update["order_lookup"] == "need the customer's phone number or order number"
     assert sellops.calls == []
-    assert "ask for one" in shown(update)
+    assert "politely ask for it" in shown(update)
 
 
 def test_payment_questions_get_a_link_for_what_is_due(sellops):

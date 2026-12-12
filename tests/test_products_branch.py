@@ -76,7 +76,7 @@ def test_when_the_shop_is_unreachable_the_answer_is_told_so(sellops):
     assert update["products"] == [] and "not responding" in update["product_search"]
 
     branch.answer_products({**state(), **update}, model)
-    assert "not responding" in seen[0] and "cannot check right now" in seen[0]
+    assert "not responding" in seen[0] and "can't check right now" in seen[0]
 
 
 def test_the_answer_is_written_only_from_the_search_result(sellops):
@@ -84,7 +84,7 @@ def test_the_answer_is_written_only_from_the_search_result(sellops):
     found = branch.find_products(state(), model)
     reply = branch.answer_products({**state(), **found}, model)
     assert reply["messages"][0].content == "answer"
-    assert '"price": "4500.00"' in seen[0] and "Never invent products" in seen[0]
+    assert '"price": "4500.00"' in seen[0] and "Never invent product details" in seen[0]
     assert "cost_price" not in seen[0] and "3000" not in seen[0]
 
 
