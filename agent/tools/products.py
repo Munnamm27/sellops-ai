@@ -11,6 +11,9 @@ from agent.config import settings
 from agent.tools.api import api
 
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
+# photo and description searches call CLIP on Replicate, a few times for a screenshot; on a low-credit
+# account Replicate starts one call at a time, so a search can take ~40s. Other SellOps calls keep 15s
+SEARCH_TIMEOUT = 60
 # redirects are followed by hand, so every hop is checked against IMAGE_HOSTS
 photos = httpx.Client(timeout=15, follow_redirects=False)
 
@@ -51,7 +54,7 @@ def find_products_by_description(
 ) -> List[dict]:
     """Find products whose photo matches a description in English, e.g. "black wireless earbuds".
     Similarity is low on this scale: the right product usually scores 0.2 to 0.3."""
-    found = api.request(page_id, "GET", "/products/search/text", params={"q": description})
+    found = api.request(page_id, "GET", "/products/search/text", params={"q": description}, timeout=SEARCH_TIMEOUT)
     return [brief(m["product"], m["similarity"]) for m in found]
 
 
@@ -66,7 +69,7 @@ def find_products_by_photo(
     if not image_url:
         raise ToolException("The customer has not sent a photo.")
     files = {"file": ("photo.jpg", download_photo(image_url))}
-    found = api.request(page_id, "POST", "/products/search/image", files=files)
+    found = api.request(page_id, "POST", "/products/search/image", files=files, timeout=SEARCH_TIMEOUT)
     return [brief(m["product"], m["similarity"]) for m in found]
 
 

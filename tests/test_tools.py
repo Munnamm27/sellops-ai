@@ -11,6 +11,7 @@ from agent.tools import (
     create_order,
     create_payment_link,
     find_orders,
+    find_products_by_description,
     find_products_by_photo,
     get_delivery_charge,
     search_products,
@@ -45,6 +46,7 @@ class FakeSellOps:
     def __init__(self):
         self.calls = []
         self.params = []
+        self.read_timeouts = {}  # (method, path) -> seconds the agent waits for the answer
         self.turns = []  # turn records the agent saved
         self.tokens_issued = 0
         self.fail = {}  # (method, path) -> list of status codes or exceptions to return first
@@ -53,6 +55,7 @@ class FakeSellOps:
         key = (request.method, request.url.path.removeprefix("/api/v1"))
         self.calls.append(key)
         self.params.append(dict(request.url.params))
+        self.read_timeouts[key] = request.extensions["timeout"]["read"]
         queued = self.fail.get(key)
         if queued:
             outcome = queued.pop(0)
@@ -108,7 +111,7 @@ class FakeSellOps:
 def sellops(monkeypatch):
     fake = FakeSellOps()
     fresh = api_module.SellOpsAPI()
-    fresh.http = httpx.Client(transport=httpx.MockTransport(fake))
+    fresh.http = httpx.Client(transport=httpx.MockTransport(fake), timeout=fresh.http.timeout)  # the real 15s
     monkeypatch.setattr(api_module, "api", fresh)
     for module in ("agent.tools.products", "agent.tools.orders", "agent.tools.faqs", "agent.transcript"):
         monkeypatch.setattr(f"{module}.api", fresh)
@@ -197,3 +200,13 @@ def test_photos_download_only_from_messenger_hosts(sellops, monkeypatch):
     # a Messenger host that redirects elsewhere is refused at the hop
     assert "not from Messenger" in find_products_by_photo.invoke({"image_url": "https://cdn.fbcdn.net/r", **PAGE})
     assert "has not sent a photo" in find_products_by_photo.invoke({"image_url": None, **PAGE})
+
+
+def test_searches_that_call_replicate_wait_longer_than_other_requests(sellops, monkeypatch):
+    monkeypatch.setattr("agent.tools.products.download_photo", lambda url: b"jpeg")
+    find_products_by_photo.invoke({"image_url": "https://lookaside.fbsbx.com/x", **PAGE})
+    find_products_by_description.invoke({"description": "black watch", **PAGE})
+    search_products.invoke({"query": "watch", **PAGE})
+    assert sellops.read_timeouts[("POST", "/products/search/image")] == 60
+    assert sellops.read_timeouts[("GET", "/products/search/text")] == 60
+    assert sellops.read_timeouts[("GET", "/products")] == 15
