@@ -60,8 +60,9 @@ def find_products_by_photo(
     page_id: Annotated[str, InjectedState("page_id")],
     image_url: Annotated[Optional[str], InjectedState("image_url")],
 ) -> List[dict]:
-    """Find products that look like the photo the customer just sent.
-    The same product scores about 0.9; other products about 0.7 or less."""
+    """Find products that look like the photo the customer just sent, best first.
+    A screenshot of the shop's own post works too. Trust the first result when it leads
+    the second by about 0.05 or more; scores alone vary (0.65 to 0.99 for the right product)."""
     if not image_url:
         raise ToolException("The customer has not sent a photo.")
     files = {"file": ("photo.jpg", download_photo(image_url))}
